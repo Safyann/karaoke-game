@@ -15,8 +15,11 @@ interface Recognition {
   onerror: ((event: { error: string }) => void) | null;
   onend: (() => void) | null;
   start(): void;
+  stop(): void;
   abort(): void;
 }
+
+type MicrophonePhase = 'idle' | 'listening' | 'finishing';
 
 const speechWindow = window as Window & {
   SpeechRecognition?: new () => Recognition;
@@ -37,10 +40,12 @@ export function VoiceAnswer({
   const [useDictation, setUseDictation] = useState(
     !window.isSecureContext || !SpeechRecognition,
   );
-  const [isListening, setIsListening] = useState(false);
+  const [microphonePhase, setMicrophonePhase] =
+    useState<MicrophonePhase>('idle');
   const [transcript, setTranscript] = useState('');
   const [status, setStatus] = useState('');
   const active = useRef<Recognition | null>(null);
+  const dictationInput = useRef<HTMLInputElement>(null);
   const maxLength = singing ? maxSungAnswerLength : 80;
 
   useEffect(
@@ -87,14 +92,14 @@ export function VoiceAnswer({
     listening.onend = () => {
       if (active.current !== listening) return;
       active.current = null;
-      setIsListening(false);
+      setMicrophonePhase('idle');
       if (!heardWord && !dictationNeeded)
         setStatus('Слово не распознано. Попробуй ещё раз.');
     };
     setTranscript('');
     try {
       listening.start();
-      setIsListening(true);
+      setMicrophonePhase('listening');
       setStatus('Слушаю…');
     } catch {
       active.current = null;
@@ -102,14 +107,58 @@ export function VoiceAnswer({
     }
   }
 
+  function useMicrophone() {
+    if (useDictation) {
+      dictationInput.current?.focus();
+      return;
+    }
+    if (microphonePhase === 'listening' && active.current) {
+      setMicrophonePhase('finishing');
+      setStatus('Распознаю ответ…');
+      active.current.stop();
+      return;
+    }
+    startListening();
+  }
+
   function confirm(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!busy && !isListening && transcript.trim()) onAnswer(transcript.trim());
+    if (!busy && microphonePhase === 'idle' && transcript.trim())
+      onAnswer(transcript.trim());
   }
+
+  let microphoneLabel = useDictation
+    ? 'Микрофон клавиатуры'
+    : 'Включить микрофон';
+  if (microphonePhase === 'listening') microphoneLabel = 'Завершить запись';
+  if (microphonePhase === 'finishing') microphoneLabel = 'Распознаю ответ…';
 
   return (
     <form className={styles.form} onSubmit={confirm}>
-      {useDictation ? (
+      <Button
+        onClick={useMicrophone}
+        disabled={busy || microphonePhase === 'finishing'}
+        data-listening={microphonePhase === 'listening'}
+      >
+        <span className={styles.microphoneLabel}>
+          <svg
+            width="22"
+            height="22"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2"
+            strokeLinecap="round"
+            aria-hidden="true"
+            focusable="false"
+          >
+            <rect x="9" y="2" width="6" height="13" rx="3" />
+            <path d="M5 10v2a7 7 0 0 0 14 0v-2M12 19v3M9 22h6" />
+          </svg>
+          {microphoneLabel}
+        </span>
+      </Button>
+      {useDictation && (
         <>
           <p>
             Коснись поля, нажми микрофон на клавиатуре и{' '}
@@ -119,6 +168,7 @@ export function VoiceAnswer({
           </p>
           <Field
             id="spoken-answer"
+            ref={dictationInput}
             label="Ответ с клавиатурного микрофона"
             value={transcript}
             onChange={(event) => setTranscript(event.currentTarget.value)}
@@ -129,15 +179,11 @@ export function VoiceAnswer({
             placeholder="Нажми микрофон на клавиатуре"
           />
         </>
-      ) : (
-        <Button onClick={startListening} disabled={busy || isListening}>
-          {singing ? 'Петь в микрофон' : 'Сказать ответ'}
-        </Button>
       )}
       {status && <p role="status">{status}</p>}
       <Button
         type="submit"
-        disabled={busy || isListening || !transcript.trim()}
+        disabled={busy || microphonePhase !== 'idle' || !transcript.trim()}
       >
         Отправить ответ
       </Button>
