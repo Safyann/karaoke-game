@@ -1,0 +1,274 @@
+import { useEffect, useRef } from 'react';
+import { introStages } from '../../../../intro-stages';
+import type { Round } from '../../../entities/room';
+import { VoiceAnswer } from '../../../features/voice-answer';
+import { Button, Countdown, WordLine } from '../../../shared/ui';
+import { RoundAudio } from './RoundAudio';
+import { IntroAudio } from './IntroAudio';
+import { SubstitutionAnswer } from './SubstitutionAnswer';
+import styles from './VoiceRound.module.css';
+
+function roundProgress(round: Round) {
+  if ((round.roundCount ?? 0) > 1)
+    return `Раунд ${round.roundNumber} из ${round.roundCount} · Задание ${round.roundQuestion} из ${round.roundQuestionCount}`;
+  return `Задание ${round.question} из ${round.total}`;
+}
+
+function roundTitle(round: Round) {
+  if (round.kind === 'intro-song') return 'Угадай по вступлению';
+  if (round.kind === 'word-substitution') return 'Слово-подмена';
+  if (round.kind === 'backing-track') return 'Угадай песню по минусовке';
+  return round.kind === 'emoji-song'
+    ? 'Угадай песню по эмодзи'
+    : 'Пропущенное слово';
+}
+
+function RoundPrompt({
+  round,
+  phone = false,
+}: {
+  round: Round;
+  phone?: boolean;
+}) {
+  if (!('line' in round)) return null;
+  const lineStyle = phone ? styles.phoneLine : styles.stageLine;
+  return (
+    <>
+      <p
+        className={
+          round.kind === 'emoji-song'
+            ? `${lineStyle} ${styles.emoji}`
+            : lineStyle
+        }
+      >
+        {round.kind === 'word-substitution' && round.phase === 'revealed' ? (
+          <WordLine line={round.line} highlight={round.wrongWordIndex} />
+        ) : (
+          round.line
+        )}
+      </p>
+      {round.phase === 'answering' && round.hint && (
+        <p className={styles.hint} role="status">
+          Подсказка: {round.hint}
+        </p>
+      )}
+    </>
+  );
+}
+
+function answerLabel(round: Extract<Round, { phase: 'revealed' }>) {
+  return [round.answer, ...round.alternatives].join(' / ');
+}
+
+function AnswerCount({
+  round,
+}: {
+  round: Extract<Round, { phase: 'answering' }>;
+}) {
+  return (
+    <p aria-live="polite">
+      Ответили {round.answeredCount} из {round.participantCount}
+    </p>
+  );
+}
+
+interface HostProps {
+  round: Round;
+  audioUrl?: string;
+  themeTitle?: string;
+  busy: boolean;
+  onAdvance: () => void;
+  onPlayback: (step?: number) => void;
+  onSkipAudio: () => void;
+}
+
+export function HostVoiceRound({
+  round,
+  audioUrl,
+  themeTitle,
+  busy,
+  onAdvance,
+  onPlayback,
+  onSkipAudio,
+}: HostProps) {
+  const heading = useRef<HTMLHeadingElement>(null);
+  useEffect(() => {
+    if (
+      round.phase === 'audio-ready' ||
+      round.phase === 'answering' ||
+      round.phase === 'finished'
+    )
+      heading.current?.focus();
+  }, [round.phase, round.question]);
+
+  return (
+    <section className={styles.stage} aria-labelledby="round-title">
+      <header className={styles.heading}>
+        <h1 id="round-title" ref={heading} tabIndex={-1}>
+          {roundTitle(round)}
+        </h1>
+        <span>
+          {round.phase === 'finished' ? 'Раунд завершён' : roundProgress(round)}
+        </span>
+      </header>
+      {themeTitle && <p>{themeTitle}</p>}
+      <RoundPrompt round={round} />
+      {round.kind === 'intro-song' &&
+        (round.phase === 'audio-ready' || round.phase === 'answering') && (
+          <IntroAudio
+            key={`${round.id}:${round.question}`}
+            src={audioUrl}
+            step={round.introStep ?? 0}
+            ready={round.phase === 'audio-ready'}
+            busy={busy}
+            onPlayback={onPlayback}
+            onSkip={onSkipAudio}
+          />
+        )}
+      {round.kind === 'backing-track' &&
+        (round.phase === 'audio-ready' || round.phase === 'answering') && (
+          <RoundAudio
+            key={`${round.id}:${round.question}`}
+            src={audioUrl}
+            ready={round.phase === 'audio-ready'}
+            busy={busy}
+            onPlayback={onPlayback}
+            onSkip={onSkipAudio}
+          />
+        )}
+      {round.phase === 'answering' && (
+        <div className={styles.statusBar}>
+          <Countdown id="host-timer" deadline={round.localDeadline} />
+          <AnswerCount round={round} />
+        </div>
+      )}
+      {round.phase === 'revealed' && (
+        <>
+          <p role="status">
+            {round.kind === 'word-substitution'
+              ? 'Правильное слово'
+              : 'Правильный ответ'}
+            : {answerLabel(round)}
+          </p>
+          <Button disabled={busy} onClick={onAdvance}>
+            {round.question === round.total
+              ? 'Показать итоги'
+              : round.roundEnd
+                ? 'Следующий раунд'
+                : 'Следующее задание'}
+          </Button>
+        </>
+      )}
+    </section>
+  );
+}
+
+interface PlayerProps {
+  round: Round;
+  score: number;
+  busy: boolean;
+  onAnswer: (answer: string, selectedWord?: number) => void;
+}
+
+export function PlayerVoiceRound({
+  round,
+  score,
+  busy,
+  onAnswer,
+}: PlayerProps) {
+  if (round.phase === 'waiting') return <p>Ждём начала раунда.</p>;
+  const choosingWord =
+    round.kind === 'word-substitution' &&
+    round.phase === 'answering' &&
+    round.eligible &&
+    !round.submitted;
+  let result = '';
+  if (round.phase === 'audio-ready')
+    result =
+      round.kind === 'intro-song'
+        ? 'Ждём, пока ведущий включит вступление.'
+        : 'Ждём, пока ведущий включит минусовку.';
+  if (round.phase === 'answering') {
+    if (!round.eligible) result = 'Ты сможешь ответить со следующего задания.';
+    else if (round.submitted) result = 'Ответ принят. Ждём остальных игроков.';
+  }
+  if (round.phase === 'revealed') {
+    const points = round.points ?? 1;
+    if (round.kind === 'word-substitution') {
+      const outcome = round.submitted
+        ? `${round.wordFound ? 'Подмена найдена.' : 'Подмена пропущена.'} ${round.replacementCorrect ? 'Замена верна.' : 'Замена не засчитана.'} ${points ? `+${points} ${points === 1 ? 'балл' : 'балла'}.` : ''}`.trim()
+        : 'Ответ не отправлен.';
+      result = `${outcome} Правильное слово: ${answerLabel(round)}.`;
+    } else {
+      const outcome = round.submitted
+        ? round.correct
+          ? `Верно! +${points} ${points === 1 ? 'балл' : 'балла'}.`
+          : 'Ответ не совпал.'
+        : 'Ответ не отправлен.';
+      result = `${outcome} Правильный ответ: ${answerLabel(round)}.`;
+    }
+  }
+
+  return (
+    <section className={styles.player} aria-labelledby="player-round-title">
+      <div className={styles.heading}>
+        <h2 id="player-round-title">{roundTitle(round)}</h2>
+        <span aria-live="polite">
+          {round.phase === 'finished' ? 'Раунд завершён' : roundProgress(round)}
+        </span>
+      </div>
+      {!choosingWord && <RoundPrompt round={round} phone />}
+      {round.phase === 'answering' && (
+        <>
+          <div className={styles.statusBar}>
+            <div className={styles.phoneTimer}>
+              <Countdown id="player-timer" deadline={round.localDeadline} />
+            </div>
+            <AnswerCount round={round} />
+          </div>
+          {round.kind === 'intro-song' &&
+            round.eligible &&
+            !round.submitted && (
+              <p>
+                Открыто {introStages[round.introStep ?? 0].seconds} с. За верный
+                ответ сейчас
+                {' — '}
+                {introStages[round.introStep ?? 0].points}{' '}
+                {round.introStep === 2 ? 'балл' : 'балла'}.
+              </p>
+            )}
+          {round.kind === 'emoji-song' &&
+            round.eligible &&
+            !round.submitted && (
+              <p>
+                Назови песню.{' '}
+                {round.hasHint
+                  ? 'До подсказки — 2 балла, после — 1.'
+                  : 'За верный ответ — 2 балла.'}
+              </p>
+            )}
+          {round.eligible &&
+            !round.submitted &&
+            (choosingWord ? (
+              <SubstitutionAnswer
+                key={`${round.id}:${round.question}`}
+                line={round.line}
+                busy={busy}
+                onAnswer={onAnswer}
+              />
+            ) : (
+              <VoiceAnswer
+                key={`${round.id}:${round.question}`}
+                busy={busy}
+                onAnswer={onAnswer}
+              />
+            ))}
+        </>
+      )}
+      <p role="status">{result}</p>
+      <p>
+        Твой счёт: <strong id="player-score">{score}</strong>
+      </p>
+    </section>
+  );
+}

@@ -1,0 +1,137 @@
+.intro {
+  display: grid;
+  justify-items: start;
+  gap: 1.25rem;
+}
+
+.intro p {
+  max-width: 30rem;
+  font-size: clamp(1rem, 1.7vw, 1.3rem);
+}
+
+.intro h1 {
+  text-shadow: 0 0 2.4rem #ff79d259;
+  letter-spacing: -0.06em;
+}
+
+.presets {
+  display: grid;
+  gap: 1rem;
+  width: 100%;
+}
+
+.presetList {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
+  gap: 0.75rem;
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+
+.presetList li {
+  display: grid;
+  justify-items: start;
+  grid-template-rows: auto 1fr auto;
+  gap: 0.75rem;
+  padding: 1rem;
+
+  --preset-accent: var(--accent);
+
+  border: 1px solid var(--border);
+  border-top: 2px solid var(--preset-accent);
+  border-radius: 0.75rem;
+  background: linear-gradient(150deg, #332048, var(--surface-deep) 82%);
+  box-shadow: 0 12px 36px #08041080;
+}
+
+.presetList li:nth-child(2) {
+  --preset-accent: var(--violet);
+}
+
+.presetList li:nth-child(3) {
+  --preset-accent: var(--pink);
+}
+
+.presetList h3 {
+  margin: 0;
+  color: var(--preset-accent);
+  font-size: clamp(1.2rem, 3vw, 1.55rem);
+}
+
+.lobby {
+  display: grid;
+  gap: 1.5rem;
+}
+
+.invite {
+  display: grid;
+  gap: 1.5rem;
+  align-items: center;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 0.75rem;
+  padding: clamp(1rem, 3vw, 2rem);
+}
+
+.details {
+  display: grid;
+  gap: 0.75rem;
+  min-width: 0;
+}
+
+.code {
+  display: grid;
+  gap: 0.25rem;
+  margin-block: 0.3rem;
+}
+
+.code span,
+.network {
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
+.code strong {
+  color: var(--accent);
+  font-size: clamp(2rem, 5vw, 4rem);
+  line-height: 1;
+  letter-spacing: 0.075em;
+  font-variant-numeric: tabular-nums;
+  text-shadow: var(--neon-shadow);
+}
+
+.qr {
+  width: min(100%, 20rem);
+  height: auto;
+  justify-self: center;
+  background: #fff;
+}
+
+.network select {
+  display: block;
+  width: 100%;
+  margin-top: 0.35rem;
+  padding: 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: 0.4rem;
+  background: var(--surface-deep);
+  color: var(--text);
+}
+
+@media (width >= 44rem) {
+  .invite {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 0.85fr);
+  }
+}
+
+@media (width >= 64rem) {
+  .lobby {
+    grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.2fr);
+    align-items: center;
+  }
+
+  .stage {
+    grid-column: 1 / -1;
+  }
+}

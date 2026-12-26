@@ -1,0 +1,72 @@
+:root {
+  color-scheme: dark;
+  font-family: system-ui, sans-serif;
+
+  --background: #0c0815;
+  --surface: #1b132c;
+  --surface-deep: #130d20;
+  --border: #624680;
+  --text: #fff6ff;
+  --muted: #d7c7e9;
+  --accent: #70ffea;
+  --accent-hover: #adfff3;
+  --pink: #ff79d2;
+  --violet: #bc9aff;
+  --ink: #081c20;
+  --neon-shadow: 0 0 1.6rem #70ffea35;
+
+  background: var(--background);
+  color: var(--text);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  min-height: 100dvh;
+  background:
+    radial-gradient(ellipse at 87% 2%, #6b20554f, transparent 33rem),
+    radial-gradient(ellipse at 12% 18%, #39276b5c, transparent 39rem),
+    var(--background);
+}
+
+h1,
+h2,
+p {
+  margin: 0;
+}
+
+button,
+input,
+select {
+  font: inherit;
+}
+
+a {
+  color: var(--accent);
+  overflow-wrap: anywhere;
+}
+
+:focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 4px;
+}
+
+h1 {
+  font-size: clamp(2.65rem, 7vw, 7rem);
+  font-weight: 850;
+  letter-spacing: -0.075em;
+  line-height: 0.96;
+}
+
+h2 {
+  font-size: clamp(1.25rem, 2.4vw, 2rem);
+  letter-spacing: -0.035em;
+}
+
+p {
+  color: var(--muted);
+  line-height: 1.5;
+}

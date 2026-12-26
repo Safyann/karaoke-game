@@ -1,0 +1,139 @@
+import { request } from '../../../shared/api/request';
+import type {
+  HostRoom,
+  HostSettings,
+  Player,
+  PlayerRoom,
+  PlayerSession,
+  Round,
+} from '../model/types';
+
+function syncClock<T extends HostRoom | PlayerRoom>(snapshot: T): T {
+  const { round } = snapshot;
+  if (round.phase !== 'answering') return snapshot;
+  return {
+    ...snapshot,
+    round: {
+      ...round,
+      localDeadline: Date.now() + round.deadline - round.serverTime,
+    },
+  };
+}
+
+export async function loadHost(signal: AbortSignal) {
+  const settings = await request<HostSettings>('/api/host', { signal });
+  return { ...settings, room: settings.room && syncClock(settings.room) };
+}
+
+export async function createRoom(presetId?: string) {
+  return syncClock(
+    await request<HostRoom>('/api/host', { body: { presetId } }),
+  );
+}
+
+export async function readHostRoom(code: string, signal: AbortSignal) {
+  return syncClock(await request<HostRoom>(`/api/rooms/${code}`, { signal }));
+}
+
+export async function advanceRound(
+  code: string,
+  { id, phase, question }: Round,
+) {
+  return syncClock(
+    await request<HostRoom>(`/api/rooms/${code}/advance`, {
+      body: { roundId: id, phase, question },
+    }),
+  );
+}
+
+export async function controlRoundAudio(
+  code: string,
+  round: Round,
+  action: 'play-audio' | 'skip-audio',
+  step?: number,
+) {
+  return syncClock(
+    await request<HostRoom>(`/api/rooms/${code}/${action}`, {
+      body: { roundId: round.id, question: round.question, step },
+    }),
+  );
+}
+
+export async function chooseTheme(code: string, themeId: string) {
+  return syncClock(
+    await request<HostRoom>(`/api/rooms/${code}/theme`, { body: { themeId } }),
+  );
+}
+
+export async function joinRoom(code: string, name: string) {
+  const key = `karaoke-player:${code}`;
+  const playerId =
+    sessionStorage.getItem(key) ??
+    Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) =>
+      byte.toString(16).padStart(2, '0'),
+    ).join('');
+  sessionStorage.setItem(key, playerId);
+  const { player } = await request<{ player: Player }>(
+    `/api/rooms/${code}/join`,
+    {
+      body: { name, playerId },
+    },
+  );
+  const session: PlayerSession = { code, name: player.name, playerId };
+  sessionStorage.setItem('karaoke-session', JSON.stringify(session));
+  return session;
+}
+
+export function restoreSession(invitedCode: string): PlayerSession | null {
+  try {
+    const session = JSON.parse(
+      sessionStorage.getItem('karaoke-session') ?? 'null',
+    ) as PlayerSession | null;
+    if (session)
+      return !invitedCode || session.code === invitedCode ? session : null;
+    const previous = JSON.parse(
+      sessionStorage.getItem('karaoke-last-join') ?? 'null',
+    ) as {
+      roomCode: string;
+      name: string;
+    } | null;
+    if (!previous || (invitedCode && invitedCode !== previous.roomCode))
+      return null;
+    const playerId = sessionStorage.getItem(
+      `karaoke-player:${previous.roomCode}`,
+    );
+    return playerId
+      ? { code: previous.roomCode, name: previous.name, playerId }
+      : null;
+  } catch {
+    return null;
+  }
+}
+
+export async function readPlayerRoom(
+  { code, playerId }: PlayerSession,
+  signal: AbortSignal,
+) {
+  return syncClock(
+    await request<PlayerRoom>(`/api/rooms/${code}`, { playerId, signal }),
+  );
+}
+
+export async function submitAnswer(
+  { code, playerId }: PlayerSession,
+  round: Round,
+  answer: string,
+  selectedWord?: number,
+) {
+  return syncClock(
+    await request<PlayerRoom>(`/api/rooms/${code}/answer`, {
+      playerId,
+      body: {
+        roundId: round.id,
+        question: round.question,
+        answer,
+        selectedWord,
+      },
+    }),
+  );
+}

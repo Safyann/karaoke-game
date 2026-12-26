@@ -1,0 +1,47 @@
+.layout,
+.songs {
+  display: grid;
+  gap: 1.25rem;
+}
+
+.songs ul {
+  display: grid;
+  gap: 0.75rem;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.card {
+  display: grid;
+  gap: 0.75rem;
+  padding: 1rem;
+  border: 1px solid var(--border);
+  border-radius: 0.5rem;
+  background: var(--surface);
+  overflow-wrap: anywhere;
+}
+
+.card h3 {
+  margin: 0;
+}
+
+.audio audio {
+  width: 100%;
+}
+
+.lyrics {
+  margin-top: 0.5rem;
+  white-space: pre-wrap;
+}
+
+@media (width >= 60rem) {
+  .layout {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    align-items: start;
+  }
+
+  .layout h1 {
+    grid-column: 1 / -1;
+  }
+}

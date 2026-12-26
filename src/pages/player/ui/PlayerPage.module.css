@@ -1,0 +1,22 @@
+.panel {
+  display: grid;
+  justify-items: start;
+  gap: 1.25rem;
+  max-width: 28rem;
+  margin-inline: auto;
+  padding: clamp(1rem, 3vw, 2rem);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 0.75rem;
+}
+
+.panel h1 {
+  font-size: clamp(2.25rem, 7vw, 4rem);
+  line-height: 1;
+}
+
+.form {
+  display: grid;
+  width: 100%;
+  gap: 0.75rem;
+}

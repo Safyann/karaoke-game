@@ -1,0 +1,47 @@
+.layout,
+.catalog {
+  display: grid;
+  gap: 1rem;
+}
+
+.catalog {
+  align-self: start;
+  padding: 1rem;
+  border: 1px solid var(--border);
+  border-radius: 0.75rem;
+  background: var(--surface);
+}
+
+.catalog h3 {
+  margin: 0;
+}
+
+.item {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.item span {
+  overflow-wrap: anywhere;
+}
+
+.item button {
+  padding: 0.35rem;
+  border: 0;
+  background: transparent;
+  color: var(--accent);
+  cursor: pointer;
+}
+
+@media (width >= 60rem) {
+  .layout {
+    grid-template-columns: minmax(0, 0.7fr) minmax(0, 1fr);
+  }
+
+  .layout h1 {
+    grid-column: 1 / -1;
+  }
+}

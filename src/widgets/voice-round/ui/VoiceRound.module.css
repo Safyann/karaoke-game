@@ -1,0 +1,104 @@
+.stage,
+.player {
+  display: grid;
+  width: 100%;
+  gap: 1rem;
+}
+
+.stage {
+  padding: clamp(1rem, 3vw, 2rem);
+  background:
+    radial-gradient(ellipse at top right, #5f195955, transparent 55%),
+    var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 0.75rem;
+  box-shadow: 0 0 2rem #a848bd25;
+}
+
+.stage button {
+  justify-self: start;
+}
+
+.stage h1 {
+  font-size: clamp(1.7rem, 3vw, 2.75rem);
+  letter-spacing: -0.04em;
+}
+
+.heading,
+.statusBar {
+  display: flex;
+  gap: 0.75rem;
+  align-items: baseline;
+  flex-wrap: wrap;
+}
+
+.heading {
+  justify-content: space-between;
+}
+
+.heading span {
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.stageLine,
+.phoneLine {
+  color: var(--text);
+  font-weight: 750;
+  line-height: 1.2;
+}
+
+.stageLine {
+  font-size: clamp(1.7rem, 5vw, 4.5rem);
+  max-width: 24ch;
+  margin-block: 1rem;
+}
+
+.phoneLine {
+  font-size: 1.25rem;
+}
+
+.emoji {
+  font-size: clamp(2rem, 7vw, 5rem);
+  overflow-wrap: anywhere;
+}
+
+.hint {
+  color: var(--accent);
+}
+
+.audio {
+  display: grid;
+  gap: 0.75rem;
+}
+
+.audioActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+}
+
+.skip {
+  min-height: 3.25rem;
+  padding: 0.8rem 1.3rem;
+  border: 1px solid var(--border);
+  border-radius: 0.5rem;
+  background: var(--surface-deep);
+  color: var(--text);
+  cursor: pointer;
+}
+
+.statusBar strong,
+.phoneTimer {
+  color: var(--accent);
+  font-variant-numeric: tabular-nums;
+  text-shadow: var(--neon-shadow);
+}
+
+.statusBar strong {
+  font-size: clamp(2rem, 5vw, 4rem);
+}
+
+.player p:empty {
+  display: none;
+}
