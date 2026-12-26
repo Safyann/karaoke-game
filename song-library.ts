@@ -17,14 +17,15 @@ import type {
 import { extname, join } from 'node:path';
 import { pipeline } from 'node:stream/promises';
 import { fileURLToPath } from 'node:url';
-import { json } from './server/http.ts';
+import { json } from './server/helpers/http.ts';
 
 const libraryPath =
   process.env.KARAOKE_LIBRARY_DIR ??
   fileURLToPath(new URL('./data/library/', import.meta.url));
 const maxUpload = 100 * 1024 * 1024;
 const uuid = '[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}';
-const songDirectory = new RegExp(`^${uuid}$`);
+export const audioAsset = new RegExp(`^${uuid}\\.[a-z0-9]+$`);
+export const songDirectory = new RegExp(`^${uuid}$`);
 const mediaTypes = new Map([
   ['.mp3', 'audio/mpeg'],
   ['.wav', 'audio/wav'],
@@ -55,13 +56,7 @@ interface Song {
   assets: SongAsset[];
 }
 
-interface LibraryRoute {
-  pathname: string;
-  isHost: boolean;
-  protocol: 'http' | 'https';
-}
-
-class LibraryError extends Error {
+export class LibraryError extends Error {
   readonly status: number;
 
   constructor(status: number, message: string) {
@@ -70,7 +65,7 @@ class LibraryError extends Error {
   }
 }
 
-async function readUpload(request: IncomingMessage) {
+export async function readUpload(request: IncomingMessage) {
   const contentType = request.headers['content-type'];
   if (!contentType?.startsWith('multipart/form-data;')) {
     throw new LibraryError(400, 'Выберите файлы и отправьте форму.');
@@ -134,7 +129,7 @@ export async function listSongs() {
     .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
 }
 
-async function saveSong(form: FormData) {
+export async function saveSong(form: FormData) {
   const text = (field: string) => {
     const value = form.get(field);
     return typeof value === 'string' ? value.trim() : '';
@@ -220,7 +215,7 @@ function parseRange(range: string, size: number) {
   return start <= end ? { start, end } : null;
 }
 
-async function streamAudio(
+export async function streamAudio(
   request: IncomingMessage,
   response: ServerResponse,
   songId: string,
@@ -248,39 +243,4 @@ async function streamAudio(
   }
   response.writeHead(200, { ...headers, 'Content-Length': size });
   return pipeline(createReadStream(file), response);
-}
-
-export async function handleLibrary(
-  request: IncomingMessage,
-  response: ServerResponse,
-  { pathname, isHost, protocol }: LibraryRoute,
-) {
-  if (!isHost)
-    return json(response, 403, {
-      error: 'Фонотека доступна с компьютера ведущего.',
-    });
-  try {
-    if (pathname === '/api/library' && request.method === 'GET')
-      return json(response, 200, await listSongs());
-    if (pathname === '/api/library' && request.method === 'POST') {
-      if (request.headers.origin !== `${protocol}://${request.headers.host}`) {
-        return json(response, 403, {
-          error: 'Откройте форму загрузки из фонотеки.',
-        });
-      }
-      return json(response, 201, await saveSong(await readUpload(request)));
-    }
-    const match = new RegExp(
-      `^/api/library/(${uuid})/(${uuid}\\.[a-z0-9]+)$`,
-    ).exec(pathname);
-    if (request.method === 'GET' && match) {
-      return await streamAudio(request, response, match[1], match[2]);
-    }
-    return json(response, 404, { error: 'Страница не найдена.' });
-  } catch (error) {
-    if (error instanceof LibraryError)
-      return json(response, error.status, { error: error.message });
-    if (response.destroyed) return;
-    throw error;
-  }
 }

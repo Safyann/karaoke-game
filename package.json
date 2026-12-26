@@ -17,12 +17,14 @@
     "test": "node --experimental-strip-types --test"
   },
   "dependencies": {
+    "express": "^5.3.0",
     "qrcode": "1.5.4",
     "react": "^19.2.0",
     "react-dom": "^19.2.0"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.0",
+    "@types/express": "^5.0.6",
     "@types/node": "^22.0.0",
     "@types/qrcode": "^1.5.6",
     "@types/react": "^19.2.0",

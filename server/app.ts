@@ -1,80 +1,63 @@
-import type { IncomingMessage, ServerResponse } from 'node:http';
+import express from 'express';
+import type { Request, Response } from 'express';
 import { readFile } from 'node:fs/promises';
-import { handleLibrary } from '../song-library.ts';
-import { handleGames } from './game-api.ts';
-import { json } from './http.ts';
-import { createRoomState } from './room.ts';
-import { handleRoom } from './room-api.ts';
-import type { RoomNetwork } from './room-api.ts';
+import { json } from './helpers/http.ts';
+import { requireHost } from './middlewares/access.ts';
+import {
+  handleError,
+  notFound,
+  setResponseHeaders,
+} from './middlewares/http.ts';
+import type { RoomNetwork } from './controllers/rooms.ts';
+import { createRoomState } from './models/room.ts';
+import { createGameRoutes } from './routes/games.ts';
+import { createLibraryRoutes } from './routes/library.ts';
+import { createRoomRoutes } from './routes/rooms.ts';
+
+async function serveClient(_request: Request, response: Response) {
+  const content = await readFile(
+    new URL('../dist/index.html', import.meta.url),
+  );
+  response.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+  response.end(content);
+}
 
 export function createRequestHandler(network: RoomNetwork) {
+  const app = express();
   const roomState = createRoomState();
+  app.disable('x-powered-by');
+  app.enable('case sensitive routing');
+  app.enable('strict routing');
+  app.use(setResponseHeaders);
+  app.use(createLibraryRoutes(network.protocol));
+  app.use(createGameRoutes(roomState));
+  app.use(createRoomRoutes(roomState, network));
 
-  async function handle(request: IncomingMessage, response: ServerResponse) {
-    const url = new URL(request.url ?? '/', 'http://localhost');
-    const { pathname } = url;
-    const isHost =
-      request.socket.remoteAddress === '127.0.0.1' &&
-      /^(?:127\.0\.0\.1|localhost)(?::\d+)?$/.test(request.headers.host ?? '');
-    if (request.method === 'GET' && pathname === '/favicon.ico') {
-      response.writeHead(204);
-      return response.end();
-    }
-    if (pathname === '/api/library' || pathname.startsWith('/api/library/')) {
-      return handleLibrary(request, response, {
-        pathname,
-        isHost,
-        protocol: network.protocol,
-      });
-    }
-    if (pathname === '/api/games' || pathname.startsWith('/api/games/')) {
-      return handleGames(request, response, pathname, isHost, roomState);
-    }
-    if (
-      request.method === 'GET' &&
-      (pathname === '/' ||
-        pathname === '/join' ||
-        (isHost && (pathname === '/library' || pathname === '/editor')))
-    ) {
-      const content = await readFile(
-        new URL('../dist/index.html', import.meta.url),
-      );
-      response.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
-      return response.end(content);
-    }
-    const asset = /^\/assets\/([\w-]+\.(js|css))$/.exec(pathname);
-    if (request.method === 'GET' && asset) {
-      const content = await readFile(
-        new URL(`../dist/assets/${asset[1]}`, import.meta.url),
-      ).catch((error) => {
-        if (error.code !== 'ENOENT') throw error;
-        return null;
-      });
-      if (!content) return json(response, 404, { error: 'Файл не найден.' });
-      const type = asset[2] === 'js' ? 'text/javascript' : 'text/css';
-      response.writeHead(200, {
-        'Content-Type': `${type}; charset=utf-8`,
-        'Cache-Control': 'public, max-age=31536000, immutable',
-      });
-      return response.end(content);
-    }
-    return handleRoom(request, response, url, isHost, roomState, network);
-  }
-
-  function serve(request: IncomingMessage, response: ServerResponse) {
-    response.setHeader('Cache-Control', 'no-store');
-    response.setHeader('X-Content-Type-Options', 'nosniff');
-    response.setHeader(
-      'Content-Security-Policy',
-      "default-src 'self'; frame-ancestors 'none'; base-uri 'none'",
-    );
-    handle(request, response).catch((error) => {
-      console.error(error);
-      if (response.headersSent) return response.destroy();
-      return json(response, 500, {
-        error: 'Ошибка сервера. Попробуй ещё раз.',
-      });
+  app.get('/favicon.ico', (_request, response) => response.status(204).end());
+  app.get(['/', '/join'], serveClient);
+  app.get(
+    ['/library', '/editor'],
+    requireHost('Страница не найдена.', 404),
+    serveClient,
+  );
+  app.get(/^\/assets\/([\w-]+\.(js|css))$/, async (request, response) => {
+    const fileName = request.params[0];
+    const extension = request.params[1];
+    const content = await readFile(
+      new URL(`../dist/assets/${fileName}`, import.meta.url),
+    ).catch((error) => {
+      if (error.code !== 'ENOENT') throw error;
+      return null;
     });
-  }
-  return serve;
+    if (!content) return json(response, 404, { error: 'Файл не найден.' });
+    const type = extension === 'js' ? 'text/javascript' : 'text/css';
+    response.writeHead(200, {
+      'Content-Type': `${type}; charset=utf-8`,
+      'Cache-Control': 'public, max-age=31536000, immutable',
+    });
+    response.end(content);
+  });
+  app.use(notFound);
+  app.use(handleError);
+  return app;
 }

@@ -1,8 +1,8 @@
 import { randomInt } from 'node:crypto';
-import { isAudioQuestion } from '../game-themes.ts';
-import type { GameTheme } from '../game-themes.ts';
-import { createVoiceRound } from '../voice-round.ts';
-import type { Player } from '../voice-round.ts';
+import { isAudioQuestion } from '../../game-themes.ts';
+import type { GameTheme } from '../../game-themes.ts';
+import { createVoiceRound } from '../../voice-round.ts';
+import type { Player } from '../../voice-round.ts';
 
 export interface Room {
   code: string;

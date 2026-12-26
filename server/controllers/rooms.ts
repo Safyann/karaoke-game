@@ -1,10 +1,12 @@
+import type { Request, Response } from 'express';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import QRCode from 'qrcode';
-import { defaultTheme, describePresets } from '../game-themes.ts';
-import { listGameOptions, loadPresets, readGame } from '../game-library.ts';
-import { json, readJson } from './http.ts';
-import { playerView, roomView, setRoomTheme } from './room.ts';
-import type { Room, RoomState } from './room.ts';
+import { defaultTheme, describePresets } from '../../game-themes.ts';
+import { listGameOptions, loadPresets, readGame } from '../../game-library.ts';
+import { json, readJson } from '../helpers/http.ts';
+import { isHost } from '../middlewares/access.ts';
+import { playerView, roomView, setRoomTheme } from '../models/room.ts';
+import type { Room, RoomState } from '../models/room.ts';
 
 export interface RoomNetwork {
   protocol: 'http' | 'https';
@@ -13,7 +15,7 @@ export interface RoomNetwork {
   listeningPort: () => number;
 }
 
-async function joinRoom(
+export async function joinRoom(
   request: IncomingMessage,
   response: ServerResponse,
   room: Room,
@@ -45,73 +47,51 @@ async function joinRoom(
   return json(response, 201, { player });
 }
 
-export async function handleRoom(
-  request: IncomingMessage,
-  response: ServerResponse,
-  url: URL,
-  isHost: boolean,
+export function createRoomController(
   roomState: RoomState,
   { protocol, networkAddresses, preferredAddress, listeningPort }: RoomNetwork,
 ) {
-  const { pathname, searchParams } = url;
-  if (pathname === '/api/host') {
-    if (!isHost)
-      return json(response, 403, {
-        error: 'Открой экран ведущего на компьютере с сервером.',
-      });
-    if (request.method === 'GET') {
-      const room = roomState.current();
-      const presets = await loadPresets();
-      return json(response, 200, {
-        room: room ? roomView(room) : null,
-        networkAddresses,
-        preferredAddress: preferredAddress?.address,
-        port: listeningPort(),
-        protocol,
-        themes: await listGameOptions(presets),
-        presets: describePresets(presets),
-      });
-    }
-    if (
-      request.method === 'POST' &&
-      request.headers['content-type'] === 'application/json'
-    ) {
-      let data;
-      try {
-        data = await readJson(request);
-      } catch {
-        return json(response, 400, { error: 'Не удалось создать комнату.' });
-      }
-      let room = roomState.current();
-      if (!room) {
-        const theme =
-          data.presetId === undefined
-            ? defaultTheme
-            : typeof data.presetId === 'string'
-              ? (await loadPresets()).find(({ id }) => id === data.presetId)
-              : undefined;
-        if (!theme)
-          return json(response, 404, { error: 'Готовый сценарий не найден.' });
-        room = roomState.open(theme);
-      }
-      return json(response, 200, roomView(room));
-    }
-  }
-
-  const match =
-    /^\/api\/rooms\/(\d{6})(?:\/(join|qr|advance|answer|theme|play-audio|skip-audio))?$/.exec(
-      pathname,
-    );
-  const currentRoom = roomState.current();
-  if (!match || !currentRoom || match[1] !== currentRoom.code) {
-    return json(response, 404, {
-      error: 'Комната не найдена. Проверь код на общем экране.',
+  async function getHost(_request: Request, response: Response) {
+    const room = roomState.current();
+    const presets = await loadPresets();
+    return json(response, 200, {
+      room: room ? roomView(room) : null,
+      networkAddresses,
+      preferredAddress: preferredAddress?.address,
+      port: listeningPort(),
+      protocol,
+      themes: await listGameOptions(presets),
+      presets: describePresets(presets),
     });
   }
-  const action = match[2];
-  const playerHeader = request.headers['x-player-id'];
-  const playerId = typeof playerHeader === 'string' ? playerHeader : undefined;
-  if (request.method === 'GET' && !action) {
+
+  async function openRoom(request: Request, response: Response) {
+    if (request.headers['content-type'] !== 'application/json') {
+      return roomNotFound(response);
+    }
+    let data;
+    try {
+      data = await readJson(request);
+    } catch {
+      return json(response, 400, { error: 'Не удалось создать комнату.' });
+    }
+    let room = roomState.current();
+    if (!room) {
+      const theme =
+        data.presetId === undefined
+          ? defaultTheme
+          : typeof data.presetId === 'string'
+            ? (await loadPresets()).find(({ id }) => id === data.presetId)
+            : undefined;
+      if (!theme)
+        return json(response, 404, { error: 'Готовый сценарий не найден.' });
+      room = roomState.open(theme);
+    }
+    return json(response, 200, roomView(room));
+  }
+
+  function getRoom(request: Request, response: Response, currentRoom: Room) {
+    const playerId = request.get('x-player-id');
     const player = playerId ? currentRoom.players.get(playerId) : undefined;
     if (playerId && player)
       return json(response, 200, playerView(currentRoom, playerId, player));
@@ -120,22 +100,47 @@ export async function handleRoom(
     return json(
       response,
       200,
-      isHost ? roomView(currentRoom) : { code: currentRoom.code },
+      isHost(request) ? roomView(currentRoom) : { code: currentRoom.code },
     );
   }
-  if (request.method === 'POST' && action === 'join') {
-    return joinRoom(request, response, currentRoom);
-  }
-  if (
-    request.method === 'POST' &&
-    (action === 'advance' ||
-      action === 'answer' ||
-      action === 'theme' ||
-      action === 'play-audio' ||
-      action === 'skip-audio')
+
+  async function getQr(
+    request: Request,
+    response: Response,
+    currentRoom: Room,
   ) {
+    const searchParams = new URL(request.originalUrl, 'http://localhost')
+      .searchParams;
+    const address = searchParams.get('address');
+    if (!networkAddresses.some((network) => network.address === address)) {
+      return json(response, 400, { error: 'Выбери сетевой адрес компьютера.' });
+    }
+    const url = `${protocol}://${address}:${listeningPort()}/join?room=${currentRoom.code}`;
+    const image = await QRCode.toBuffer(url, {
+      width: 512,
+      margin: 4,
+      errorCorrectionLevel: 'M',
+    });
+    response.writeHead(200, { 'Content-Type': 'image/png' });
+    return response.end(image);
+  }
+
+  return { getHost, openRoom, getRoom, getQr };
+}
+
+export function roomNotFound(response: Response) {
+  return json(response, 404, {
+    error: 'Комната не найдена. Проверь код на общем экране.',
+  });
+}
+
+type RoundAction = 'advance' | 'answer' | 'theme' | 'play-audio' | 'skip-audio';
+
+export function roundAction(action: RoundAction) {
+  return async (request: Request, response: Response, currentRoom: Room) => {
+    const playerId = request.get('x-player-id');
     const player = playerId ? currentRoom.players.get(playerId) : undefined;
-    if (action === 'answer' ? !player : !isHost) {
+    if (action === 'answer' ? !player : !isHost(request)) {
       return json(response, 403, { error: 'Действие недоступно.' });
     }
     let data;
@@ -213,20 +218,5 @@ export async function handleRoom(
       });
     }
     return json(response, 200, playerView(currentRoom, playerId, player));
-  }
-  if (request.method === 'GET' && action === 'qr' && isHost) {
-    const address = searchParams.get('address');
-    if (!networkAddresses.some((network) => network.address === address)) {
-      return json(response, 400, { error: 'Выбери сетевой адрес компьютера.' });
-    }
-    const url = `${protocol}://${address}:${listeningPort()}/join?room=${currentRoom.code}`;
-    const image = await QRCode.toBuffer(url, {
-      width: 512,
-      margin: 4,
-      errorCorrectionLevel: 'M',
-    });
-    response.writeHead(200, { 'Content-Type': 'image/png' });
-    return response.end(image);
-  }
-  return json(response, 404, { error: 'Страница не найдена.' });
+  };
 }
