@@ -1,5 +1,5 @@
-import type { QuestionKind } from './question-kind.ts';
-export type { QuestionKind } from './question-kind.ts';
+import type { QuestionKind } from '../../shared/game/question-kind.ts';
+export type { QuestionKind } from '../../shared/game/question-kind.ts';
 
 export function isAudioQuestion(kind: QuestionKind | undefined) {
   return kind === 'backing-track' || kind === 'intro-song';

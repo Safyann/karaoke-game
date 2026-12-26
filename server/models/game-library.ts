@@ -12,11 +12,11 @@ import { fileURLToPath } from 'node:url';
 import { gamePresets, isAudioQuestion } from './game-themes.ts';
 import type { GameTheme, GameQuestion } from './game-themes.ts';
 import { getSong, listSongs } from './song-library.ts';
-import { wordAt } from './word-parts.ts';
+import { wordAt } from '../../shared/game/word-parts.ts';
 
 const storage =
   process.env.KARAOKE_GAMES_DIR ??
-  fileURLToPath(new URL('./data/games/', import.meta.url));
+  fileURLToPath(new URL('../../data/games/', import.meta.url));
 const gameId = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/;
 type GameDraft = Omit<GameTheme, 'id'>;
 

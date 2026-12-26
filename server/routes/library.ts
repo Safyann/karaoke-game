@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import { audioAsset, songDirectory } from '../../song-library.ts';
+import { audioAsset, songDirectory } from '../models/song-library.ts';
 import {
   getSongs,
   libraryResponse,

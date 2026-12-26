@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { introStages } from '../../../../intro-stages';
+import { introStages } from '../../../../shared/game/intro-stages';
 import { Button } from '../../../shared/ui';
 import styles from './VoiceRound.module.css';
 

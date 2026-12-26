@@ -2,7 +2,7 @@ import { readFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { createServer as createHttpsServer } from 'node:https';
 import { networkInterfaces } from 'node:os';
-import { createRequestHandler } from './server/app.ts';
+import { createRequestHandler } from './app.ts';
 
 const port = Number(process.env.PORT ?? 3000);
 const { HTTPS_CERT_FILE: certFile, HTTPS_KEY_FILE: keyFile } = process.env;

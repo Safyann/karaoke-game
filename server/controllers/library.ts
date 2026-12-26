@@ -5,7 +5,7 @@ import {
   readUpload,
   saveSong,
   streamAudio,
-} from '../../song-library.ts';
+} from '../models/song-library.ts';
 import { json } from '../helpers/http.ts';
 
 export async function getSongs(_request: Request, response: Response) {

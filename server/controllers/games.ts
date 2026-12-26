@@ -5,7 +5,7 @@ import {
   loadPresets,
   saveGame,
   validateGame,
-} from '../../game-library.ts';
+} from '../models/game-library.ts';
 import { json, readJson } from '../helpers/http.ts';
 import type { RoomState } from '../models/room.ts';
 export async function getGames(_request: Request, response: Response) {

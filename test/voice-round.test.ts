@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { createVoiceRound } from '../voice-round.ts';
-import type { Player } from '../voice-round.ts';
-import { defaultTheme, gamePresets } from '../game-themes.ts';
+import { createVoiceRound } from '../server/services/voice-round.ts';
+import type { Player } from '../server/services/voice-round.ts';
+import { defaultTheme, gamePresets } from '../server/models/game-themes.ts';
 
 function setup(questions = defaultTheme.questions) {
   let time = 1_000;

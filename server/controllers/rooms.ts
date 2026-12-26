@@ -1,8 +1,12 @@
 import type { Request, Response } from 'express';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import QRCode from 'qrcode';
-import { defaultTheme, describePresets } from '../../game-themes.ts';
-import { listGameOptions, loadPresets, readGame } from '../../game-library.ts';
+import { defaultTheme, describePresets } from '../models/game-themes.ts';
+import {
+  listGameOptions,
+  loadPresets,
+  readGame,
+} from '../models/game-library.ts';
 import { json, readJson } from '../helpers/http.ts';
 import { isHost } from '../middlewares/access.ts';
 import { playerView, roomView, setRoomTheme } from '../models/room.ts';

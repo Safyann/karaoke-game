@@ -1,8 +1,8 @@
 import { randomUUID } from 'node:crypto';
-import type { GameTheme, QuestionKind } from './game-themes.ts';
-import { isAudioQuestion, roundStarts } from './game-themes.ts';
-import { introStages } from './intro-stages.ts';
-import { wordAt } from './word-parts.ts';
+import type { GameTheme, QuestionKind } from '../models/game-themes.ts';
+import { isAudioQuestion, roundStarts } from '../models/game-themes.ts';
+import { introStages } from '../../shared/game/intro-stages.ts';
+import { wordAt } from '../../shared/game/word-parts.ts';
 
 export interface Player {
   number: number;

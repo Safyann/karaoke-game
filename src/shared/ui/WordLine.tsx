@@ -1,5 +1,5 @@
 import { useId } from 'react';
-import { splitWordParts } from '../../../word-parts';
+import { splitWordParts } from '../../../shared/game/word-parts';
 import styles from './WordLine.module.css';
 
 interface WordLineProps {

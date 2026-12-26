@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react';
-import { introStages } from '../../../../intro-stages';
+import { introStages } from '../../../../shared/game/intro-stages';
 import type { Round } from '../../../entities/room';
 import { VoiceAnswer } from '../../../features/voice-answer';
 import { Button, Countdown, WordLine } from '../../../shared/ui';

@@ -17,11 +17,11 @@ import type {
 import { extname, join } from 'node:path';
 import { pipeline } from 'node:stream/promises';
 import { fileURLToPath } from 'node:url';
-import { json } from './server/helpers/http.ts';
+import { json } from '../helpers/http.ts';
 
 const libraryPath =
   process.env.KARAOKE_LIBRARY_DIR ??
-  fileURLToPath(new URL('./data/library/', import.meta.url));
+  fileURLToPath(new URL('../../data/library/', import.meta.url));
 const maxUpload = 100 * 1024 * 1024;
 const uuid = '[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}';
 export const audioAsset = new RegExp(`^${uuid}\\.[a-z0-9]+$`);

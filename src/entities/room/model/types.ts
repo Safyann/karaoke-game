@@ -1,4 +1,4 @@
-import type { QuestionKind } from '../../../../question-kind';
+import type { QuestionKind } from '../../../../shared/game/question-kind';
 
 export interface Player {
   number: number;

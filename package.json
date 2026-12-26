@@ -7,7 +7,7 @@
     "node": "^22.13.0 || >=24"
   },
   "scripts": {
-    "start": "node --experimental-strip-types server.ts",
+    "start": "node --experimental-strip-types server/index.ts",
     "build": "npm run check && vite build",
     "check": "tsc --noEmit && tsc --project tsconfig.server.json",
     "lint": "eslint .",

@@ -1,7 +1,7 @@
 import { request } from '../../shared/api/request';
-import type { QuestionKind } from '../../../question-kind';
+import type { QuestionKind } from '../../../shared/game/question-kind';
 
-export type { QuestionKind } from '../../../question-kind';
+export type { QuestionKind } from '../../../shared/game/question-kind';
 
 export interface GameQuestion {
   kind?: QuestionKind;
