@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import type { GameTheme, QuestionKind } from '../models/game-themes.ts';
 import { isAudioQuestion, roundStarts } from '../models/game-themes.ts';
 import { introStages } from '../../shared/game/intro-stages.ts';
-import { wordAt } from '../../shared/game/word-parts.ts';
+import { splitWordParts, wordAt } from '../../shared/game/word-parts.ts';
 
 export interface Player {
   number: number;
@@ -72,6 +72,15 @@ function normalize(answer: string) {
     .replace(/\s+/gu, ' ');
 }
 
+function normalizeSungLine(line: string) {
+  return normalize(
+    splitWordParts(line)
+      .filter(({ wordIndex }) => wordIndex !== undefined)
+      .map(({ text }) => text)
+      .join(' '),
+  );
+}
+
 export function createVoiceRound(
   players: Map<string, Player>,
   questions: GameTheme['questions'],
@@ -93,11 +102,21 @@ export function createVoiceRound(
       answer,
       alternatives = [],
       kind,
+      line,
       wrongWordIndex,
     } = questions[questionIndex];
     const accepted = [answer, ...alternatives].map(normalize);
+    const sungLines =
+      kind === 'sing-missing-word'
+        ? [answer, ...alternatives].map((word) =>
+            normalizeSungLine(line.replace('___', () => word)),
+          )
+        : [];
     for (const [playerId, submission] of answers) {
-      const matches = accepted.includes(normalize(submission.text));
+      const matches =
+        accepted.includes(normalize(submission.text)) ||
+        (sungLines.length > 0 &&
+          sungLines.includes(normalizeSungLine(submission.text)));
       if (kind === 'word-substitution') {
         submission.wordFound = submission.selectedWord === wrongWordIndex;
         submission.replacementCorrect = matches;

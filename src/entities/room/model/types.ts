@@ -68,7 +68,6 @@ export interface HostSettings {
   protocol: 'http' | 'https';
   themes: GameTheme[];
   presets?: {
-    level?: string;
     roundCount?: number;
     hasAudio?: boolean;
     id: string;

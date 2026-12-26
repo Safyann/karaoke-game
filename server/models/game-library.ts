@@ -9,7 +9,8 @@ import {
 } from 'node:fs/promises';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { gamePresets, isAudioQuestion } from './game-themes.ts';
+import { maxGameQuestions } from '../../shared/game/game-limits.ts';
+import { gamePresets, isAudioQuestion, roundStarts } from './game-themes.ts';
 import type { GameTheme, GameQuestion } from './game-themes.ts';
 import { getSong, listSongs } from './song-library.ts';
 import { wordAt } from '../../shared/game/word-parts.ts';
@@ -48,6 +49,7 @@ function parseQuestion(value: unknown, index: number): GameQuestion {
   const kind = value.kind ?? 'missing-word';
   if (
     kind !== 'missing-word' &&
+    kind !== 'sing-missing-word' &&
     kind !== 'emoji-song' &&
     kind !== 'backing-track' &&
     kind !== 'intro-song' &&
@@ -89,7 +91,7 @@ function parseQuestion(value: unknown, index: number): GameQuestion {
       );
     }
   } else if (
-    kind === 'missing-word' &&
+    (kind === 'missing-word' || kind === 'sing-missing-word') &&
     (line.length > 300 ||
       line.match(/_+/gu)?.filter((blank) => blank === '___').length !== 1)
   ) {
@@ -111,7 +113,7 @@ function parseQuestion(value: unknown, index: number): GameQuestion {
     );
   }
   const songId = text(value.songId);
-  if (kind === 'backing-track' && !songId) {
+  if ((kind === 'backing-track' || kind === 'sing-missing-word') && !songId) {
     throw new GameValidationError(
       `Выберите песню с минусовкой для задания ${index + 1}.`,
     );
@@ -203,9 +205,11 @@ export async function validateGame(
   if (
     !Array.isArray(questions) ||
     questions.length < 1 ||
-    questions.length > 12
+    questions.length > maxGameQuestions
   ) {
-    throw new GameValidationError('Добавьте от 1 до 12 заданий.');
+    throw new GameValidationError(
+      `Добавьте от 1 до ${maxGameQuestions} заданий.`,
+    );
   }
   const [first, ...rest] = questions.map(parseQuestion);
   const parsed: [GameQuestion, ...GameQuestion[]] = [first, ...rest];
@@ -258,17 +262,20 @@ export async function loadPresets(): Promise<readonly GameTheme[]> {
         ]
       : [];
   });
-  return gamePresets.map((game) =>
-    game.level
-      ? {
-          ...game,
-          questions: [
-            ...game.questions,
-            ...audio.slice(0, game.level === 'Сложный' ? 3 : 2),
-          ],
-        }
-      : game,
-  );
+  return gamePresets.map((game) => {
+    if (!game.ready || !audio.length) return game;
+    const finaleStart = roundStarts(game.questions).at(-1);
+    if (!finaleStart) return game;
+    const [firstQuestion, ...remainingQuestions] = game.questions;
+    return {
+      ...game,
+      questions: [
+        firstQuestion,
+        ...remainingQuestions.slice(0, finaleStart - 1),
+        ...audio.slice(0, 3),
+      ],
+    };
+  });
 }
 
 export async function listGameOptions(presets: readonly GameTheme[]) {

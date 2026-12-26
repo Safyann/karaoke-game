@@ -260,8 +260,8 @@ export function HostPage() {
           <h2 id="presets-title">Готовые сценарии</h2>
           {settings.presets.every(({ hasAudio }) => !hasAudio) && (
             <p>
-              Добавьте записи в <a href="/library">фонотеку</a>, чтобы в
-              сценариях появился музыкальный раунд.
+              Добавьте треки или отрывки в <a href="/library">фонотеку</a>,
+              чтобы сыграть финал «Угадай по вступлению».
             </p>
           )}
           <ul className={styles.presetList} role="list">
@@ -269,9 +269,8 @@ export function HostPage() {
               <li key={preset.id}>
                 <h3>{preset.title}</h3>
                 <p>
-                  {preset.level &&
-                    `${preset.level} · Раундов ${preset.roundCount} · `}
-                  Заданий — {preset.questionCount}. Время на ответ —{' '}
+                  Раундов — {preset.roundCount}. Заданий —{' '}
+                  {preset.questionCount}. Время на ответ —{' '}
                   {preset.durationSeconds} с.
                 </p>
                 <Button

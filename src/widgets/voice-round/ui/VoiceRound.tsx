@@ -17,10 +17,11 @@ function roundProgress(round: Round) {
 function roundTitle(round: Round) {
   if (round.kind === 'intro-song') return 'Угадай по вступлению';
   if (round.kind === 'word-substitution') return 'Слово-подмена';
+  if (round.kind === 'sing-missing-word') return 'Пропой пропущенное слово';
   if (round.kind === 'backing-track') return 'Угадай песню по минусовке';
   return round.kind === 'emoji-song'
     ? 'Угадай песню по эмодзи'
-    : 'Пропущенное слово';
+    : 'Пропуск в разминке';
 }
 
 function RoundPrompt({
@@ -32,6 +33,10 @@ function RoundPrompt({
 }) {
   if (!('line' in round)) return null;
   const lineStyle = phone ? styles.phoneLine : styles.stageLine;
+  const line =
+    round.kind === 'sing-missing-word' && round.phase === 'revealed'
+      ? round.line.replace('___', () => round.answer)
+      : round.line;
   return (
     <>
       <p
@@ -44,7 +49,7 @@ function RoundPrompt({
         {round.kind === 'word-substitution' && round.phase === 'revealed' ? (
           <WordLine line={round.line} highlight={round.wrongWordIndex} />
         ) : (
-          round.line
+          line
         )}
       </p>
       {round.phase === 'answering' && round.hint && (
@@ -125,7 +130,7 @@ export function HostVoiceRound({
             onSkip={onSkipAudio}
           />
         )}
-      {round.kind === 'backing-track' &&
+      {(round.kind === 'backing-track' || round.kind === 'sing-missing-word') &&
         (round.phase === 'audio-ready' || round.phase === 'answering') && (
           <RoundAudio
             key={`${round.id}:${round.question}`}
@@ -247,6 +252,14 @@ export function PlayerVoiceRound({
                   : 'За верный ответ — 2 балла.'}
               </p>
             )}
+          {round.kind === 'sing-missing-word' &&
+            round.eligible &&
+            !round.submitted && (
+              <p>
+                Пой под минусовку. Пропой строку с недостающим словом или только
+                это слово.
+              </p>
+            )}
           {round.eligible &&
             !round.submitted &&
             (choosingWord ? (
@@ -260,6 +273,7 @@ export function PlayerVoiceRound({
               <VoiceAnswer
                 key={`${round.id}:${round.question}`}
                 busy={busy}
+                singing={round.kind === 'sing-missing-word'}
                 onAnswer={onAnswer}
               />
             ))}

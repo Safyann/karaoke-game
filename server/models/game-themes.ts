@@ -1,8 +1,21 @@
+import {
+  classicEmoji,
+  festiveEmoji,
+  finaleEmoji,
+  frostyWords,
+  midnightWords,
+  snowEmoji,
+  winterWords,
+} from './new-year-rounds.ts';
 import type { QuestionKind } from '../../shared/game/question-kind.ts';
 export type { QuestionKind } from '../../shared/game/question-kind.ts';
 
 export function isAudioQuestion(kind: QuestionKind | undefined) {
-  return kind === 'backing-track' || kind === 'intro-song';
+  return (
+    kind === 'backing-track' ||
+    kind === 'intro-song' ||
+    kind === 'sing-missing-word'
+  );
 }
 
 export interface GameQuestion {
@@ -20,7 +33,7 @@ export interface GameTheme {
   id: string;
   title: string;
   category: string;
-  level?: string;
+  ready?: true;
   durationSeconds: number;
   questions: readonly [GameQuestion, ...GameQuestion[]];
 }
@@ -106,70 +119,45 @@ const themes: readonly [GameTheme, ...GameTheme[]] = [
     id: 'new-year-party',
     title: 'Новогоднее караоке',
     category: 'Праздники',
-    level: 'Лёгкий',
+    ready: true,
     durationSeconds: 30,
     questions: [
-      {
-        kind: 'emoji-song',
-        line: '5️⃣ ⏱️',
-        answer: 'Пять минут',
-        alternatives: ['5 минут'],
-      },
-      {
-        kind: 'emoji-song',
-        line: '🌲 👶 🎄',
-        answer: 'В лесу родилась ёлочка',
-      },
-      {
-        kind: 'word-substitution',
-        line: 'На варежку с неба упала ромашка.',
-        wrongWordIndex: 5,
-        answer: 'снежинка',
-      },
+      ...classicEmoji,
+      ...winterWords,
+      ...festiveEmoji,
+      ...midnightWords,
+      ...finaleEmoji,
     ],
   },
   {
     id: 'winter-songs-medium',
     title: 'Зимняя фонотека',
     category: 'Праздники',
-    level: 'Средний',
-    durationSeconds: 25,
+    ready: true,
+    durationSeconds: 30,
     questions: [
-      {
-        line: 'В полночь на башне пробили ___',
-        answer: 'куранты',
-      },
-      {
-        line: 'На верхушке ёлки мерцала ___',
-        answer: 'звезда',
-      },
-      {
-        kind: 'word-substitution',
-        line: 'На окнах мороз рисует буквы.',
-        wrongWordIndex: 4,
-        answer: 'узоры',
-      },
+      ...midnightWords,
+      ...festiveEmoji,
+      ...winterWords,
+      ...snowEmoji,
+      ...frostyWords,
+      ...finaleEmoji,
     ],
   },
   {
     id: 'winter-songs-expert',
     title: 'Праздничные мелодии',
     category: 'Праздники',
-    level: 'Сложный',
-    durationSeconds: 18,
+    ready: true,
+    durationSeconds: 30,
     questions: [
-      {
-        kind: 'emoji-song',
-        line: '3️⃣ ⚪ 🐎 ❄️',
-        answer: 'Три белых коня',
-        alternatives: ['3 белых коня'],
-      },
-      {
-        kind: 'word-substitution',
-        line: 'На новогодней ёлке зажглись фонари.',
-        wrongWordIndex: 4,
-        answer: 'огоньки',
-      },
+      ...snowEmoji,
+      ...frostyWords,
+      ...classicEmoji,
+      ...midnightWords,
+      ...festiveEmoji,
+      ...winterWords,
+      ...finaleEmoji,
     ],
   },
 ];
@@ -180,11 +168,10 @@ export const gamePresets = themes;
 
 export function describePresets(games: readonly GameTheme[]) {
   return games
-    .filter(({ level }) => level)
-    .map(({ id, title, questions, durationSeconds, level }) => ({
+    .filter(({ ready }) => ready)
+    .map(({ id, title, questions, durationSeconds }) => ({
       id,
       title,
-      level,
       durationSeconds,
       questionCount: questions.length,
       roundCount: roundStarts(questions).length,

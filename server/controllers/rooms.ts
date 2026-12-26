@@ -1,6 +1,7 @@
 import type { Request, Response } from 'express';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import QRCode from 'qrcode';
+import { maxSungAnswerLength } from '../../shared/game/game-limits.ts';
 import { defaultTheme, describePresets } from '../models/game-themes.ts';
 import {
   listGameOptions,
@@ -199,16 +200,17 @@ export function roundAction(action: RoundAction) {
     const answer = typeof data.answer === 'string' ? data.answer.trim() : '';
     const selectedWord =
       typeof data.selectedWord === 'number' ? data.selectedWord : undefined;
-    const isSubstitution =
-      currentRoom.round.view().kind === 'word-substitution';
+    const { kind } = currentRoom.round.view();
+    const isSubstitution = kind === 'word-substitution';
+    const maxLength = kind === 'sing-missing-word' ? maxSungAnswerLength : 80;
     if (isSubstitution && !Number.isInteger(selectedWord)) {
       return json(response, 400, {
         error: 'Сначала отметь подменённое слово.',
       });
     }
-    if ((!isSubstitution && !answer) || answer.length > 80) {
+    if ((!isSubstitution && !answer) || answer.length > maxLength) {
       return json(response, 400, {
-        error: 'Введи ответ длиной от 1 до 80 символов.',
+        error: `Нужен ответ длиной от 1 до ${maxLength} символов.`,
       });
     }
     if (

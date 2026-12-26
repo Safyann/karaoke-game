@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
+import { maxSungAnswerLength } from '../../../../shared/game/game-limits';
 import { Button, Field } from '../../../shared/ui';
 import styles from './VoiceAnswer.module.css';
 
@@ -26,9 +27,11 @@ const SpeechRecognition =
 
 export function VoiceAnswer({
   busy,
+  singing = false,
   onAnswer,
 }: {
   busy: boolean;
+  singing?: boolean;
   onAnswer: (answer: string) => void;
 }) {
   const [useDictation, setUseDictation] = useState(
@@ -38,6 +41,7 @@ export function VoiceAnswer({
   const [transcript, setTranscript] = useState('');
   const [status, setStatus] = useState('');
   const active = useRef<Recognition | null>(null);
+  const maxLength = singing ? maxSungAnswerLength : 80;
 
   useEffect(
     () => () => {
@@ -64,7 +68,7 @@ export function VoiceAnswer({
       if (active.current !== listening) return;
       const text = event.results[event.resultIndex][0].transcript
         .trim()
-        .slice(0, 80);
+        .slice(0, maxLength);
       heardWord = Boolean(text);
       setTranscript(text);
       setStatus(text ? `Распознано: ${text}` : 'Скажи слово ещё раз.');
@@ -108,15 +112,17 @@ export function VoiceAnswer({
       {useDictation ? (
         <>
           <p>
-            Коснись поля, нажми микрофон на клавиатуре и произнеси пропущенное
-            слово.
+            Коснись поля, нажми микрофон на клавиатуре и{' '}
+            {singing
+              ? 'пропой строку с недостающим словом.'
+              : 'произнеси ответ.'}
           </p>
           <Field
             id="spoken-answer"
             label="Ответ с клавиатурного микрофона"
             value={transcript}
             onChange={(event) => setTranscript(event.currentTarget.value)}
-            maxLength={80}
+            maxLength={maxLength}
             autoComplete="off"
             spellCheck={false}
             disabled={busy}
@@ -125,7 +131,7 @@ export function VoiceAnswer({
         </>
       ) : (
         <Button onClick={startListening} disabled={busy || isListening}>
-          Сказать ответ
+          {singing ? 'Петь в микрофон' : 'Сказать ответ'}
         </Button>
       )}
       {status && <p role="status">{status}</p>}

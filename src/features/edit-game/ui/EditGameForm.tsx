@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import type { FormEvent } from 'react';
+import { maxGameQuestions } from '../../../../shared/game/game-limits';
 import { saveGame } from '../../../entities/game';
 import type {
   GameDraft,
@@ -25,7 +26,7 @@ interface QuestionFields {
 function blankQuestion(): QuestionFields {
   return {
     id: crypto.randomUUID(),
-    kind: 'missing-word',
+    kind: 'sing-missing-word',
     line: '',
     answer: '',
     alternatives: '',
@@ -60,7 +61,8 @@ function QuestionForm({
 }: QuestionFormProps) {
   const song = songs.find(({ id }) => id === question.songId);
   const isEmoji = question.kind === 'emoji-song';
-  const isBacking = question.kind === 'backing-track';
+  const isSinging = question.kind === 'sing-missing-word';
+  const isBacking = question.kind === 'backing-track' || isSinging;
   const isIntro = question.kind === 'intro-song';
   const isAudio = isBacking || isIntro;
   const isSubstitution = question.kind === 'word-substitution';
@@ -75,15 +77,25 @@ function QuestionForm({
       : songs;
 
   function changeKind(kind: string) {
-    if (kind === 'backing-track' || kind === 'intro-song') {
-      const candidates = kind === 'backing-track' ? backingSongs : introSongs;
+    if (
+      kind === 'backing-track' ||
+      kind === 'intro-song' ||
+      kind === 'sing-missing-word'
+    ) {
+      const candidates = kind === 'intro-song' ? introSongs : backingSongs;
       const selected = candidates.find(({ id }) => id === question.songId);
+      let answer = question.answer;
+      if (kind === 'sing-missing-word') {
+        if (isAudio && !isSinging && answer === song?.title) answer = '';
+      } else if (!answer || isSinging) {
+        answer = selected?.title ?? '';
+      }
       onChange({
         kind,
         songId: selected?.id ?? '',
         audioAssetId:
           kind === 'intro-song' ? introFiles(selected)[0]?.id : undefined,
-        answer: question.answer || selected?.title || '',
+        answer,
       });
     } else if (
       kind === 'emoji-song' ||
@@ -100,7 +112,9 @@ function QuestionForm({
       songId,
       audioAssetId: isIntro ? introFiles(selected)[0]?.id : undefined,
       answer:
-        isAudio && (!question.answer || question.answer === song?.title)
+        isAudio &&
+        !isSinging &&
+        (!question.answer || question.answer === song?.title)
           ? (selected?.title ?? '')
           : question.answer,
     });
@@ -115,7 +129,8 @@ function QuestionForm({
           value={question.kind}
           onChange={(event) => changeKind(event.currentTarget.value)}
         >
-          <option value="missing-word">Пропущенное слово</option>
+          <option value="sing-missing-word">Пропой пропущенное слово</option>
+          <option value="missing-word">Пропуск в разминке</option>
           <option value="emoji-song">Угадай песню по эмодзи</option>
           <option value="backing-track">Угадай песню по минусовке</option>
           <option value="intro-song">Угадай по вступлению</option>
@@ -167,13 +182,13 @@ function QuestionForm({
           </select>
         </label>
       )}
-      {!isAudio && song?.lyrics && (
+      {(!isAudio || isSinging) && song?.lyrics && (
         <details>
           <summary>Посмотреть текст песни</summary>
           <p className={styles.lyrics}>{song.lyrics}</p>
         </details>
       )}
-      {!isAudio && (
+      {(!isAudio || isSinging) && (
         <Field
           id={`line-${question.id}`}
           maxLength={isEmoji ? 200 : 300}
@@ -210,9 +225,9 @@ function QuestionForm({
         maxLength={80}
         required
         label={
-          isEmoji || isAudio
+          isEmoji || (isAudio && !isSinging)
             ? 'Название песни'
-            : isSubstitution
+            : isSubstitution || isSinging
               ? 'Правильное слово'
               : 'Правильный ответ'
         }
@@ -389,7 +404,7 @@ export function EditGameForm({
         <button
           className={styles.secondary}
           type="button"
-          disabled={questions.length >= 12}
+          disabled={questions.length >= maxGameQuestions}
           onClick={() =>
             setQuestions((current) => [...current, blankQuestion()])
           }

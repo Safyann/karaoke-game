@@ -2,7 +2,12 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createVoiceRound } from '../server/services/voice-round.ts';
 import type { Player } from '../server/services/voice-round.ts';
-import { defaultTheme, gamePresets } from '../server/models/game-themes.ts';
+import {
+  defaultTheme,
+  describePresets,
+  gamePresets,
+} from '../server/models/game-themes.ts';
+import { validateGame } from '../server/models/game-library.ts';
 
 function setup(questions = defaultTheme.questions) {
   let time = 1_000;
@@ -18,6 +23,71 @@ function setup(questions = defaultTheme.questions) {
     },
   };
 }
+
+test('ready scenarios contain 5, 6 and 7 rounds and can be copied into the editor', async () => {
+  const readyGames = gamePresets.filter(({ ready }) => ready);
+  assert.deepEqual(
+    describePresets(readyGames).map(
+      ({ roundCount, questionCount, durationSeconds }) => [
+        roundCount,
+        questionCount,
+        durationSeconds,
+      ],
+    ),
+    [
+      [5, 15, 30],
+      [6, 18, 30],
+      [7, 21, 30],
+    ],
+  );
+  for (const game of readyGames) {
+    const draft = await validateGame({ ...game });
+    assert.equal(draft.questions.length, game.questions.length);
+    const { round } = setup(draft.questions);
+    const rounds = new Set<number>();
+    let phase: 'waiting' | 'revealed' = 'waiting';
+    for (const [index, question] of draft.questions.entries()) {
+      assert.equal(round.advance(phase, index), true);
+      rounds.add(round.view().roundNumber);
+      for (const player of ['first', 'second']) {
+        assert.equal(
+          round.submit(
+            player,
+            index + 1,
+            question.answer,
+            question.wrongWordIndex,
+          ),
+          true,
+        );
+      }
+      phase = 'revealed';
+    }
+    assert.equal(rounds.size, draft.questions.length / 3);
+    assert.equal(round.advance('revealed', draft.questions.length), true);
+    assert.equal(round.view().phase, 'finished');
+  }
+});
+
+test('singing waits for backing playback and accepts the missing word or completed line', () => {
+  const { round, players } = setup([
+    {
+      kind: 'sing-missing-word',
+      line: 'На сцене, под светом ___ стою.',
+      answer: 'огней',
+    },
+  ]);
+  assert.equal(round.advance('waiting', 0), true);
+  assert.equal(round.view().phase, 'audio-ready');
+  assert.equal(round.submit('first', 1, 'огней'), false);
+  assert.equal(round.startAudio(1), true);
+  assert.equal(round.submit('first', 1, 'огней'), true);
+  assert.equal(
+    round.submit('second', 1, 'На сцене под светом огней стою'),
+    true,
+  );
+  assert.equal(players.get('first')?.score, 1);
+  assert.equal(players.get('second')?.score, 1);
+});
 
 test('intro clips advance in order and lock points at the moment of submission', () => {
   const { round, players, tick } = setup([
