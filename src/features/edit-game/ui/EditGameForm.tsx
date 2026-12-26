@@ -77,7 +77,8 @@ function QuestionForm({
   const song = songs.find(({ id }) => id === question.songId);
   const isEmoji = question.kind === 'emoji-song';
   const isSinging = question.kind === 'sing-missing-word';
-  const isBacking = question.kind === 'backing-track' || isSinging;
+  const isVolume = question.kind === 'voice-volume';
+  const isBacking = question.kind === 'backing-track' || isSinging || isVolume;
   const isChorus = question.kind === 'finish-chorus';
   const usesRecording = question.kind === 'intro-song' || isChorus;
   const isAudio = isBacking || usesRecording;
@@ -102,16 +103,21 @@ function QuestionForm({
       kind === 'backing-track' ||
       kind === 'intro-song' ||
       kind === 'finish-chorus' ||
+      kind === 'voice-volume' ||
       kind === 'sing-missing-word'
     ) {
       const needsRecording = kind === 'intro-song' || kind === 'finish-chorus';
       const candidates = needsRecording ? introSongs : backingSongs;
       const selected = candidates.find(({ id }) => id === question.songId);
       let answer = question.answer;
-      if (kind === 'sing-missing-word' || kind === 'finish-chorus') {
+      if (
+        kind === 'sing-missing-word' ||
+        kind === 'finish-chorus' ||
+        kind === 'voice-volume'
+      ) {
         if (isAudio && !isSinging && !isChorus && answer === song?.title)
           answer = '';
-      } else if (!answer || isSinging || isChorus) {
+      } else if (!answer || isSinging || isChorus || isVolume) {
         answer = selected?.title ?? '';
       }
       onChange({
@@ -138,6 +144,7 @@ function QuestionForm({
         isAudio &&
         !isSinging &&
         !isChorus &&
+        !isVolume &&
         (!question.answer || question.answer === song?.title)
           ? (selected?.title ?? '')
           : question.answer,
@@ -164,6 +171,7 @@ function QuestionForm({
             <option value="backing-track">Угадай песню по минусовке</option>
             <option value="intro-song">Угадай по вступлению</option>
             <option value="finish-chorus">Допой припев</option>
+            <option value="voice-volume">Голосовой регулятор</option>
             <option value="word-substitution">Слово-подмена</option>
           </select>
         </label>
@@ -217,17 +225,19 @@ function QuestionForm({
           </select>
         </label>
       )}
-      {(!isAudio || isSinging || isChorus) && song?.lyrics && (
+      {(!isAudio || isSinging || isChorus || isVolume) && song?.lyrics && (
         <details>
           <summary>Посмотреть текст песни</summary>
           <p className={styles.lyrics}>{song.lyrics}</p>
         </details>
       )}
-      {section && (
+      {(section || isVolume) && (
         <label className={styles.field} htmlFor={`line-${question.id}`}>
-          {isSubstitution
-            ? 'Текст с подменённым словом'
-            : 'Текст с пропуском ___'}
+          {isVolume
+            ? 'Текст для пения'
+            : isSubstitution
+              ? 'Текст с подменённым словом'
+              : 'Текст с пропуском ___'}
           <textarea
             id={`line-${question.id}`}
             rows={5}
@@ -243,7 +253,7 @@ function QuestionForm({
           />
         </label>
       )}
-      {((section && isSinging) || isChorus) && (
+      {((section && isSinging) || isChorus || isVolume) && (
         <>
           {song && previewAsset && (
             <audio
@@ -381,22 +391,24 @@ function QuestionForm({
           />
         </>
       )}
-      <Field
-        id={`answer-${question.id}`}
-        maxLength={80}
-        required
-        label={
-          isChorus
-            ? 'Правильная следующая строка'
-            : isEmoji || (isAudio && !isSinging)
-              ? 'Название песни'
-              : isSubstitution || isSinging
-                ? 'Правильное слово'
-                : 'Правильный ответ'
-        }
-        value={question.answer}
-        onChange={(event) => onChange({ answer: event.currentTarget.value })}
-      />
+      {!isVolume && (
+        <Field
+          id={`answer-${question.id}`}
+          maxLength={80}
+          required
+          label={
+            isChorus
+              ? 'Правильная следующая строка'
+              : isEmoji || (isAudio && !isSinging)
+                ? 'Название песни'
+                : isSubstitution || isSinging
+                  ? 'Правильное слово'
+                  : 'Правильный ответ'
+          }
+          value={question.answer}
+          onChange={(event) => onChange({ answer: event.currentTarget.value })}
+        />
+      )}
       {isEmoji && (
         <Field
           id={`hint-${question.id}`}
@@ -406,24 +418,26 @@ function QuestionForm({
           onChange={(event) => onChange({ hint: event.currentTarget.value })}
         />
       )}
-      <label className={styles.field}>
-        {isChorus
-          ? 'Три варианта, включая правильную строку'
-          : 'Допустимые варианты, каждый с новой строки'}
-        <textarea
-          rows={isChorus ? 3 : 2}
-          maxLength={650}
-          required={isChorus}
-          value={isChorus ? question.choices : question.alternatives}
-          onChange={(event) =>
-            onChange(
-              isChorus
-                ? { choices: event.currentTarget.value }
-                : { alternatives: event.currentTarget.value },
-            )
-          }
-        />
-      </label>
+      {!isVolume && (
+        <label className={styles.field}>
+          {isChorus
+            ? 'Три варианта, включая правильную строку'
+            : 'Допустимые варианты, каждый с новой строки'}
+          <textarea
+            rows={isChorus ? 3 : 2}
+            maxLength={650}
+            required={isChorus}
+            value={isChorus ? question.choices : question.alternatives}
+            onChange={(event) =>
+              onChange(
+                isChorus
+                  ? { choices: event.currentTarget.value }
+                  : { alternatives: event.currentTarget.value },
+              )
+            }
+          />
+        </label>
+      )}
       {canRemove && (
         <button className={styles.secondary} type="button" onClick={onRemove}>
           {section ? 'Убрать куплет и припев' : `Убрать задание ${index + 1}`}
@@ -560,11 +574,15 @@ export function EditGameForm({
                   ? audioAssetId
                   : undefined,
               audioStartSeconds:
-                kind === 'sing-missing-word' || kind === 'finish-chorus'
+                kind === 'sing-missing-word' ||
+                kind === 'finish-chorus' ||
+                kind === 'voice-volume'
                   ? audioStartSeconds
                   : undefined,
               audioEndSeconds:
-                kind === 'sing-missing-word' || kind === 'finish-chorus'
+                kind === 'sing-missing-word' ||
+                kind === 'finish-chorus' ||
+                kind === 'voice-volume'
                   ? audioEndSeconds
                   : undefined,
               audioContinuationEndSeconds:

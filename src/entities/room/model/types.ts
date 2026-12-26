@@ -21,6 +21,7 @@ interface BaseRound {
   roundEnd?: boolean;
   songSection?: SongSection;
   activeTeam?: number;
+  volumeDurationMs?: number;
 }
 
 interface ActiveQuestion extends BaseRound {
@@ -34,6 +35,7 @@ interface ActiveQuestion extends BaseRound {
   hint?: string;
   hasHint?: boolean;
   choices?: readonly string[];
+  volumeHeldMs?: number;
 }
 
 export type Round =

@@ -26,6 +26,79 @@ function setup(questions = defaultTheme.questions) {
   };
 }
 
+test('voice-volume counts time inside the changing zone and rejects repeated or late samples', () => {
+  const { round, players, tick } = setup([
+    {
+      kind: 'voice-volume',
+      line: 'Пой ровным голосом',
+      answer: '',
+      audioStartSeconds: 8,
+      audioEndSeconds: 20,
+    },
+  ]);
+  assert.equal(round.advance('waiting', 0), true);
+  assert.equal(round.sampleVolume('first', 1, 0.55), false);
+  assert.equal(round.startAudio(1), true);
+  assert.equal(round.submit('first', 1, 'Ответ'), false);
+  assert.equal(round.sampleVolume('first', 1, 1.5), false);
+  for (let bucket = 0; bucket < 24; bucket++) {
+    assert.equal(
+      round.sampleVolume('first', 1, bucket < 12 ? 0.55 : 0.33),
+      true,
+    );
+    assert.equal(round.sampleVolume('first', 1, 0.55), false);
+    assert.equal(round.sampleVolume('second', 1, 0.55), true);
+    tick(500);
+  }
+  assert.equal(round.sampleVolume('first', 1, 0.55), false);
+  const result = round.view('first');
+  assert.equal(result.phase, 'revealed');
+  assert.equal(result.volumeHeldMs, 12_000);
+  assert.equal(result.points, 10);
+  assert.equal(players.get('first')?.score, 10);
+  assert.equal(players.get('second')?.score, 5);
+});
+
+test('voice-volume scores a team once using the mean hold of its players', () => {
+  const players = new Map<string, Player>([
+    ['first', { number: 1, name: 'Лена', score: 0, team: 1 }],
+    ['second', { number: 2, name: 'Саша', score: 0, team: 2 }],
+    ['third', { number: 3, name: 'Ника', score: 0, team: 1 }],
+  ]);
+  let time = 0;
+  const first = {
+    kind: 'voice-volume',
+    line: 'Держи громкость',
+    answer: '',
+    songId: 'one',
+    audioStartSeconds: 0,
+    audioEndSeconds: 6,
+  } as const;
+  const round = createVoiceRound(
+    players,
+    [first, { ...first, songId: 'two' }],
+    () => time,
+    30,
+    2,
+  );
+  assert.equal(round.advance('waiting', 0), true);
+  assert.equal(round.startAudio(1), true);
+  for (let bucket = 0; bucket < 12; bucket++) {
+    assert.equal(round.sampleVolume('first', 1, 0.55), true);
+    assert.equal(round.sampleVolume('second', 1, 0.55), false);
+    time += 500;
+  }
+  const teammate = round.view('third');
+  assert.equal(teammate.phase, 'revealed');
+  assert.equal(teammate.points, 5);
+  assert.deepEqual(
+    [...players.values()].map(({ score }) => score),
+    [5, 0, 0],
+  );
+  assert.equal(round.advance('revealed', 1), true);
+  assert.equal(round.view().activeTeam, 2);
+});
+
 test('chorus choices open after the clip and only the selected correct line scores', () => {
   const choices = [
     'Сцена ждёт людей',

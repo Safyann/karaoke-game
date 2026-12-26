@@ -16,6 +16,7 @@ export function isAudioQuestion(kind: QuestionKind | undefined) {
     kind === 'backing-track' ||
     kind === 'intro-song' ||
     kind === 'finish-chorus' ||
+    kind === 'voice-volume' ||
     kind === 'sing-missing-word'
   );
 }
@@ -50,6 +51,7 @@ export function roundStarts(questions: GameTheme['questions']) {
     index === 0 ||
     question.songSection === 'verse' ||
     question.kind === 'finish-chorus' ||
+    question.kind === 'voice-volume' ||
     questions[index - 1].songSection === 'chorus' ||
     (question.kind ?? 'missing-word') !==
       (questions[index - 1].kind ?? 'missing-word')

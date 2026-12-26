@@ -9,6 +9,7 @@ export {
   readHostRoom,
   readPlayerRoom,
   restoreSession,
+  sendVolumeLevel,
   submitAnswer,
 } from './api/room';
 export { useRoomSync } from './model/useRoomSync';

@@ -53,6 +53,10 @@ export function createRoomRoutes(roomState: RoomState, network: RoomNetwork) {
     /^\/api\/rooms\/(\d{6})\/answer$/,
     withRoom(roundAction('answer')),
   );
+  routes.post(
+    /^\/api\/rooms\/(\d{6})\/volume$/,
+    withRoom(roundAction('volume')),
+  );
   routes.post(/^\/api\/rooms\/(\d{6})\/theme$/, withRoom(roundAction('theme')));
   routes.post(/^\/api\/rooms\/(\d{6})\/mode$/, withRoom(roundAction('mode')));
   routes.post(

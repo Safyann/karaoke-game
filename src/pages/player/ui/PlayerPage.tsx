@@ -4,6 +4,7 @@ import {
   joinRoom,
   readPlayerRoom,
   restoreSession,
+  sendVolumeLevel,
   submitAnswer,
   useRoomSync,
 } from '../../../entities/room';
@@ -22,6 +23,11 @@ function JoinedPlayer({
 }) {
   const read = useCallback(
     (signal: AbortSignal) => readPlayerRoom(session, signal),
+    [session],
+  );
+  const sampleVolume = useCallback(
+    (roundId: string, question: number, level: number) =>
+      sendVolumeLevel(session, roundId, question, level),
     [session],
   );
   const { snapshot, connectionError, actionError, busy, mutate } = useRoomSync(
@@ -50,6 +56,7 @@ function JoinedPlayer({
             score={score}
             team={team}
             busy={busy}
+            onVolumeSample={sampleVolume}
             onAnswer={(answer, selectedWord) => {
               void mutate(() =>
                 submitAnswer(session, snapshot.round, answer, selectedWord),

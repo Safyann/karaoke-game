@@ -52,6 +52,7 @@ function parseQuestion(value: unknown, index: number): GameQuestion {
   const answer = text(value.answer);
   const kind = value.kind ?? 'missing-word';
   const songSection = value.songSection;
+  const isVolume = kind === 'voice-volume';
   if (
     kind !== 'missing-word' &&
     kind !== 'sing-missing-word' &&
@@ -59,7 +60,8 @@ function parseQuestion(value: unknown, index: number): GameQuestion {
     kind !== 'backing-track' &&
     kind !== 'intro-song' &&
     kind !== 'finish-chorus' &&
-    kind !== 'word-substitution'
+    kind !== 'word-substitution' &&
+    !isVolume
   ) {
     throw new GameValidationError(`Выберите тип задания ${index + 1}.`);
   }
@@ -73,9 +75,14 @@ function parseQuestion(value: unknown, index: number): GameQuestion {
     );
   }
   const lineLimit = songSection ? maxSongSectionLength : 300;
-  if (!answer || answer.length > 80) {
+  if (!isVolume && (!answer || answer.length > 80)) {
     throw new GameValidationError(
       `Укажите правильный ответ до 80 символов для задания ${index + 1}.`,
+    );
+  }
+  if (isVolume && (!line || line.length > maxSongSectionLength)) {
+    throw new GameValidationError(
+      `Добавьте текст для пения в задании ${index + 1}.`,
     );
   }
   const hint = text(value.hint);
@@ -129,7 +136,10 @@ function parseQuestion(value: unknown, index: number): GameQuestion {
     );
   }
   const songId = text(value.songId);
-  if ((kind === 'backing-track' || kind === 'sing-missing-word') && !songId) {
+  if (
+    (kind === 'backing-track' || kind === 'sing-missing-word' || isVolume) &&
+    !songId
+  ) {
     throw new GameValidationError(
       `Выберите песню с минусовкой для задания ${index + 1}.`,
     );
@@ -154,6 +164,7 @@ function parseQuestion(value: unknown, index: number): GameQuestion {
   const audioContinuationEndSeconds = value.audioContinuationEndSeconds;
   if (
     (isChorus ||
+      isVolume ||
       (kind === 'sing-missing-word' &&
         (songSection || audioStartSeconds !== undefined))) &&
     (typeof audioStartSeconds !== 'number' ||
@@ -167,6 +178,7 @@ function parseQuestion(value: unknown, index: number): GameQuestion {
   }
   if (
     (isChorus ||
+      isVolume ||
       (kind === 'sing-missing-word' &&
         (songSection || audioEndSeconds !== undefined))) &&
     (typeof audioEndSeconds !== 'number' ||
@@ -177,6 +189,15 @@ function parseQuestion(value: unknown, index: number): GameQuestion {
   ) {
     throw new GameValidationError(
       `Укажите конец фрагмента после его начала в задании ${index + 1}.`,
+    );
+  }
+  if (
+    isVolume &&
+    (Number(audioEndSeconds) - Number(audioStartSeconds) < 6 ||
+      Number(audioEndSeconds) - Number(audioStartSeconds) > 120)
+  ) {
+    throw new GameValidationError(
+      `В задании ${index + 1} фрагмент для пения должен длиться от 6 до 120 секунд.`,
     );
   }
   if (
@@ -209,13 +230,13 @@ function parseQuestion(value: unknown, index: number): GameQuestion {
           : isChorus
             ? 'Какую строку поют дальше?'
             : line,
-    answer,
+    answer: isVolume ? '' : answer,
     ...(kind === 'emoji-song' && hint && { hint }),
     ...(kind === 'word-substitution' && { wrongWordIndex }),
     ...((kind === 'intro-song' || isChorus) && { audioAssetId }),
-    ...((kind === 'sing-missing-word' || isChorus) &&
+    ...((kind === 'sing-missing-word' || isChorus || isVolume) &&
       typeof audioStartSeconds === 'number' && { audioStartSeconds }),
-    ...((kind === 'sing-missing-word' || isChorus) &&
+    ...((kind === 'sing-missing-word' || isChorus || isVolume) &&
       typeof audioEndSeconds === 'number' && { audioEndSeconds }),
     ...(isChorus &&
       typeof audioContinuationEndSeconds === 'number' && {
@@ -223,15 +244,16 @@ function parseQuestion(value: unknown, index: number): GameQuestion {
         audioContinuationEndSeconds,
       }),
     ...(songSection && { songSection }),
-    alternatives: isChorus
-      ? []
-      : [
-          ...new Set(
-            alternatives
-              .map((alternative: string) => alternative.trim())
-              .filter(Boolean),
-          ),
-        ],
+    alternatives:
+      isChorus || isVolume
+        ? []
+        : [
+            ...new Set(
+              alternatives
+                .map((alternative: string) => alternative.trim())
+                .filter(Boolean),
+            ),
+          ],
     ...(songId && { songId }),
   };
 }

@@ -5,4 +5,5 @@ export type QuestionKind =
   | 'backing-track'
   | 'word-substitution'
   | 'intro-song'
-  | 'finish-chorus';
+  | 'finish-chorus'
+  | 'voice-volume';

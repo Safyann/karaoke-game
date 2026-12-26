@@ -4,7 +4,9 @@ import type { GameTheme } from '../models/game-themes.ts';
 
 function startsSongTurn(question: GameTheme['questions'][number] | undefined) {
   return (
-    question?.songSection === 'verse' || question?.kind === 'finish-chorus'
+    question?.songSection === 'verse' ||
+    question?.kind === 'finish-chorus' ||
+    question?.kind === 'voice-volume'
   );
 }
 
@@ -31,10 +33,7 @@ export function planTeamTurns(
     if ((end - start) % teamCount !== 0) {
       return {
         turns,
-        error:
-          first.kind === 'finish-chorus'
-            ? 'Добавьте каждой команде своё задание «Допой припев».'
-            : 'Добавьте каждой команде по куплету и припеву в песенном блоке.',
+        error: 'Добавьте отдельный песенный ход для каждой команды.',
       };
     }
 

@@ -5,6 +5,8 @@ import { introStages } from '../../shared/game/intro-stages.ts';
 import { splitWordParts, wordAt } from '../../shared/game/word-parts.ts';
 import type { SongSection } from '../../shared/game/song-section.ts';
 import { planTeamTurns } from './team-turns.ts';
+import { createVolumeTracker } from './volume-tracker.ts';
+import { volumePoints } from '../../shared/game/voice-volume.ts';
 
 export interface Player {
   number: number;
@@ -38,6 +40,7 @@ interface RoundPosition {
   roundEnd: boolean;
   songSection?: SongSection;
   activeTeam?: number;
+  volumeDurationMs?: number;
 }
 
 interface QuestionProgress extends RoundPosition {
@@ -51,6 +54,7 @@ interface QuestionProgress extends RoundPosition {
   hint?: string;
   hasHint: boolean;
   choices?: readonly string[];
+  volumeHeldMs?: number;
 }
 
 type RoundView =
@@ -100,10 +104,13 @@ export function createVoiceRound(
   let phase: RoundPhase = 'waiting';
   let questionIndex = -1;
   let deadline = 0;
+  let startedAt = 0;
   let introStep = 0;
   let participants = new Set<string>();
   let answers = new Map<string, Submission>();
   let choices: string[] = [];
+  let volume = createVolumeTracker();
+  let volumeTeamPoints = 0;
 
   function currentRoundNumber() {
     return starts.filter((start) => start <= Math.max(0, questionIndex)).length;
@@ -118,6 +125,26 @@ export function createVoiceRound(
       line,
       wrongWordIndex,
     } = questions[questionIndex];
+    if (kind === 'voice-volume') {
+      const duration = deadline - startedAt;
+      if (teamCount) {
+        const [captain] = participants;
+        if (!captain) return;
+        const total = [...participants].reduce(
+          (sum, id) => sum + volume.heldMs(id),
+          0,
+        );
+        volumeTeamPoints = volumePoints(total / participants.size, duration);
+        const player = players.get(captain);
+        if (player) player.score += volumeTeamPoints;
+      } else {
+        for (const id of participants) {
+          const player = players.get(id);
+          if (player) player.score += volumePoints(volume.heldMs(id), duration);
+        }
+      }
+      return;
+    }
     const accepted = [answer, ...alternatives].map(normalize);
     const gapLine =
       line.split(/\r?\n/u).find((text) => text.includes('___')) ?? line;
@@ -175,7 +202,8 @@ export function createVoiceRound(
       audioStartSeconds !== undefined
         ? audioEndSeconds - audioStartSeconds
         : durationSeconds;
-    deadline = now() + seconds * 1000;
+    startedAt = now();
+    deadline = startedAt + seconds * 1000;
     phase = 'answering';
   }
 
@@ -192,6 +220,8 @@ export function createVoiceRound(
       }
       questionIndex += 1;
       answers = new Map();
+      volume = createVolumeTracker();
+      volumeTeamPoints = 0;
       choices = [...(questions[questionIndex].choices ?? [])];
       for (let index = choices.length - 1; index > 0; index -= 1) {
         const other = randomInt(index + 1);
@@ -201,6 +231,7 @@ export function createVoiceRound(
       if (isAudioQuestion(questions[questionIndex].kind)) {
         participants = new Set();
         deadline = 0;
+        startedAt = 0;
         phase = 'audio-ready';
       } else {
         openAnswers();
@@ -239,6 +270,24 @@ export function createVoiceRound(
       return true;
     },
 
+    sampleVolume(playerId: string, question: number, level: number) {
+      const time = now();
+      refreshDeadline(time);
+      if (
+        phase !== 'answering' ||
+        question !== questionIndex + 1 ||
+        questions[questionIndex].kind !== 'voice-volume' ||
+        !participants.has(playerId)
+      )
+        return false;
+      return volume.sample(
+        playerId,
+        level,
+        time - startedAt,
+        deadline - startedAt,
+      );
+    },
+
     submit(
       playerId: string,
       question: number,
@@ -251,6 +300,7 @@ export function createVoiceRound(
         return false;
       if (answers.has(playerId)) return true;
       if (phase !== 'answering') return false;
+      if (questions[questionIndex].kind === 'voice-volume') return false;
       if (teamCount && answers.size) return false;
       if (
         questions[questionIndex].kind === 'word-substitution' &&
@@ -279,6 +329,11 @@ export function createVoiceRound(
       const time = now();
       refreshDeadline(time);
       const activeQuestion = questions[Math.max(questionIndex, 0)];
+      const isVolume = activeQuestion.kind === 'voice-volume';
+      const volumeDurationMs =
+        ((activeQuestion.audioEndSeconds ?? durationSeconds) -
+          (activeQuestion.audioStartSeconds ?? 0)) *
+        1000;
       const roundNumber = currentRoundNumber();
       const activeTeam = turns[roundNumber - 1];
       const start = starts[roundNumber - 1];
@@ -294,6 +349,7 @@ export function createVoiceRound(
         roundQuestionCount: end - start,
         roundEnd: questionIndex + 1 === end,
         ...(activeTeam && { activeTeam }),
+        ...(isVolume && { volumeDurationMs }),
         ...(activeQuestion.songSection && {
           songSection: activeQuestion.songSection,
         }),
@@ -324,6 +380,7 @@ export function createVoiceRound(
           : participants.size,
         hasHint:
           activeQuestion.kind === 'emoji-song' && Boolean(activeQuestion.hint),
+        ...(isVolume && playerId && { volumeHeldMs: volume.heldMs(playerId) }),
       };
       if (phase === 'answering')
         return {
@@ -338,7 +395,12 @@ export function createVoiceRound(
         answer: activeQuestion.answer,
         alternatives: activeQuestion.alternatives ?? [],
         correct: submission && Boolean(submission.points),
-        points: submission?.points,
+        points:
+          isVolume && playerId && participants.has(playerId)
+            ? teamCount
+              ? volumeTeamPoints
+              : volumePoints(volume.heldMs(playerId), volumeDurationMs)
+            : submission?.points,
         ...(activeQuestion.kind === 'word-substitution' && {
           wrongWordIndex: activeQuestion.wrongWordIndex,
           wordFound: submission?.wordFound,

@@ -153,13 +153,20 @@ export function roomNotFound(response: Response) {
 }
 
 type RoundAction =
-  'advance' | 'answer' | 'theme' | 'mode' | 'play-audio' | 'skip-audio';
+  | 'advance'
+  | 'answer'
+  | 'volume'
+  | 'theme'
+  | 'mode'
+  | 'play-audio'
+  | 'skip-audio';
 
 export function roundAction(action: RoundAction) {
   return async (request: Request, response: Response, currentRoom: Room) => {
     const playerId = request.get('x-player-id');
     const player = playerId ? currentRoom.players.get(playerId) : undefined;
-    if (action === 'answer' ? !player : !isHost(request)) {
+    const playerAction = action === 'answer' || action === 'volume';
+    if (playerAction ? !player : !isHost(request)) {
       return json(response, 403, { error: 'Действие недоступно.' });
     }
     let data;
@@ -206,6 +213,26 @@ export function roundAction(action: RoundAction) {
     }
     if (data.roundId !== currentRoom.round.id) {
       return json(response, 409, { error: 'Игра уже изменилась.' });
+    }
+    if (action === 'volume') {
+      if (
+        !playerId ||
+        typeof data.question !== 'number' ||
+        typeof data.level !== 'number' ||
+        !Number.isFinite(data.level) ||
+        data.level < 0 ||
+        data.level > 1
+      )
+        return json(response, 400, {
+          error: 'Не удалось прочитать уровень громкости.',
+        });
+      return json(response, 200, {
+        accepted: currentRoom.round.sampleVolume(
+          playerId,
+          data.question,
+          data.level,
+        ),
+      });
     }
     if (action === 'play-audio' || action === 'skip-audio') {
       const handled =

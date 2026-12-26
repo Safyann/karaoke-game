@@ -143,3 +143,15 @@ export async function submitAnswer(
     }),
   );
 }
+
+export async function sendVolumeLevel(
+  { code, playerId }: PlayerSession,
+  roundId: string,
+  question: number,
+  level: number,
+) {
+  await request<{ accepted: boolean }>(`/api/rooms/${code}/volume`, {
+    playerId,
+    body: { roundId, question, level },
+  });
+}
