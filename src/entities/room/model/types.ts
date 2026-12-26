@@ -70,6 +70,7 @@ export interface HostSettings {
   presets?: {
     level?: string;
     roundCount?: number;
+    hasAudio?: boolean;
     id: string;
     title: string;
     questionCount: number;

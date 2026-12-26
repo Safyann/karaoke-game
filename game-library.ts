@@ -11,7 +11,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { gamePresets, isAudioQuestion } from './game-themes.ts';
 import type { GameTheme, GameQuestion } from './game-themes.ts';
-import { getSong } from './song-library.ts';
+import { getSong, listSongs } from './song-library.ts';
 import { wordAt } from './word-parts.ts';
 
 const storage =
@@ -240,8 +240,39 @@ export async function listCustomGames() {
     .sort((a, b) => a.title.localeCompare(b.title, 'ru'));
 }
 
-export async function listGameOptions() {
-  return [...gamePresets, ...(await listCustomGames())].map(
+export async function loadPresets(): Promise<readonly GameTheme[]> {
+  const songs = await listSongs();
+  const audio = songs.flatMap((song): GameQuestion[] => {
+    const asset =
+      song.assets.find(({ kind }) => kind === 'track') ??
+      song.assets.find(({ kind }) => kind === 'excerpt');
+    return asset
+      ? [
+          {
+            kind: 'intro-song',
+            line: 'Послушайте вступление и назовите песню.',
+            answer: song.title,
+            songId: song.id,
+            audioAssetId: asset.id,
+          },
+        ]
+      : [];
+  });
+  return gamePresets.map((game) =>
+    game.level
+      ? {
+          ...game,
+          questions: [
+            ...game.questions,
+            ...audio.slice(0, game.level === 'Сложный' ? 3 : 2),
+          ],
+        }
+      : game,
+  );
+}
+
+export async function listGameOptions(presets: readonly GameTheme[]) {
+  return [...presets, ...(await listCustomGames())].map(
     ({ id, title, category }) => ({ id, title, category }),
   );
 }

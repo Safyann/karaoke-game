@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createVoiceRound } from '../voice-round.ts';
 import type { Player } from '../voice-round.ts';
-import { defaultTheme, findTheme } from '../game-themes.ts';
+import { defaultTheme, gamePresets } from '../game-themes.ts';
 
 function setup(questions = defaultTheme.questions) {
   let time = 1_000;
@@ -138,7 +138,7 @@ function assertResult(
 }
 
 test('emoji answers score 2 before the public hint and 1 from the hint deadline', () => {
-  const game = findTheme('new-year-emoji');
+  const game = gamePresets.find(({ id }) => id === 'new-year-emoji');
   assert.ok(game);
   const { round, players, tick } = setup(game.questions);
   assert.equal(round.advance('waiting', 0), true);

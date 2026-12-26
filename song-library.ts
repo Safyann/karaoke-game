@@ -17,7 +17,7 @@ import type {
 import { extname, join } from 'node:path';
 import { pipeline } from 'node:stream/promises';
 import { fileURLToPath } from 'node:url';
-import { festiveSongs } from './public-domain-songs.ts';
+import { json } from './server/http.ts';
 
 const libraryPath =
   process.env.KARAOKE_LIBRARY_DIR ??
@@ -70,13 +70,6 @@ class LibraryError extends Error {
   }
 }
 
-function json(response: ServerResponse, status: number, value: unknown) {
-  response.writeHead(status, {
-    'Content-Type': 'application/json; charset=utf-8',
-  });
-  response.end(JSON.stringify(value));
-}
-
 async function readUpload(request: IncomingMessage) {
   const contentType = request.headers['content-type'];
   if (!contentType?.startsWith('multipart/form-data;')) {
@@ -109,8 +102,6 @@ async function readUpload(request: IncomingMessage) {
 }
 
 async function readManifest(id: string): Promise<Song | null> {
-  const builtIn = festiveSongs.find((song) => song.id === id);
-  if (builtIn) return builtIn;
   try {
     return JSON.parse(
       await readFile(join(libraryPath, id, 'song.json'), 'utf8'),
@@ -126,7 +117,7 @@ export function getSong(id: string) {
   return songDirectory.test(id) ? readManifest(id) : null;
 }
 
-async function listSongs() {
+export async function listSongs() {
   const entries = await readdir(libraryPath, { withFileTypes: true }).catch(
     (error) => {
       if (error.code === 'ENOENT') return [];
@@ -138,7 +129,7 @@ async function listSongs() {
       .filter((entry) => entry.isDirectory() && songDirectory.test(entry.name))
       .map((entry) => readManifest(entry.name)),
   );
-  return [...songs, ...festiveSongs]
+  return songs
     .filter((song) => song !== null)
     .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
 }
@@ -238,10 +229,7 @@ async function streamAudio(
   const song = await readManifest(songId);
   const asset = song?.assets.find(({ id }) => id === assetId);
   if (!asset) return json(response, 404, { error: 'Аудио не найдено.' });
-  const builtIn = festiveSongs.some(({ id }) => id === songId);
-  const file = builtIn
-    ? fileURLToPath(new URL(`./music/${asset.name}`, import.meta.url))
-    : join(libraryPath, songId, asset.id);
+  const file = join(libraryPath, songId, asset.id);
   const { size } = await stat(file);
   const headers: OutgoingHttpHeaders = {
     'Content-Type': asset.type,

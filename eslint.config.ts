@@ -8,7 +8,7 @@ export default defineConfig([
   { ignores: ['dist/**', 'graphify-out/**', 'data/**'] },
   js.configs.recommended,
   {
-    files: ['*.ts', 'test/**/*.ts'],
+    files: ['*.ts', 'server/**/*.ts', 'test/**/*.ts'],
     languageOptions: { globals: globals.node },
   },
   ...tseslint.configs.recommended,

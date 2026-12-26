@@ -1,4 +1,3 @@
-import { festiveSongs } from './public-domain-songs.ts';
 import type { QuestionKind } from './question-kind.ts';
 export type { QuestionKind } from './question-kind.ts';
 
@@ -24,17 +23,6 @@ export interface GameTheme {
   level?: string;
   durationSeconds: number;
   questions: readonly [GameQuestion, ...GameQuestion[]];
-}
-
-function listeningQuestion(song: (typeof festiveSongs)[number]): GameQuestion {
-  return {
-    kind: 'intro-song',
-    line: 'Послушайте вступление и назовите песню.',
-    answer: song.title,
-    alternatives: song.alternatives,
-    songId: song.id,
-    audioAssetId: song.assets[0].id,
-  };
 }
 
 export function roundStarts(questions: GameTheme['questions']) {
@@ -132,8 +120,12 @@ const themes: readonly [GameTheme, ...GameTheme[]] = [
         line: '🌲 👶 🎄',
         answer: 'В лесу родилась ёлочка',
       },
-      listeningQuestion(festiveSongs[0]),
-      listeningQuestion(festiveSongs[1]),
+      {
+        kind: 'word-substitution',
+        line: 'На варежку с неба упала ромашка.',
+        wrongWordIndex: 5,
+        answer: 'снежинка',
+      },
     ],
   },
   {
@@ -144,24 +136,19 @@ const themes: readonly [GameTheme, ...GameTheme[]] = [
     durationSeconds: 25,
     questions: [
       {
-        line: 'Silent night, ___ night',
-        answer: 'holy',
-        alternatives: ['холи'],
+        line: 'В полночь на башне пробили ___',
+        answer: 'куранты',
       },
       {
-        line: 'Joy to the ___, the Lord is come',
-        answer: 'world',
-        alternatives: ['ворлд'],
+        line: 'На верхушке ёлки мерцала ___',
+        answer: 'звезда',
       },
       {
         kind: 'word-substitution',
-        line: 'Silent night, snowy night',
-        wrongWordIndex: 2,
-        answer: 'holy',
-        alternatives: ['холи'],
+        line: 'На окнах мороз рисует буквы.',
+        wrongWordIndex: 4,
+        answer: 'узоры',
       },
-      listeningQuestion(festiveSongs[1]),
-      listeningQuestion(festiveSongs[2]),
     ],
   },
   {
@@ -171,9 +158,6 @@ const themes: readonly [GameTheme, ...GameTheme[]] = [
     level: 'Сложный',
     durationSeconds: 18,
     questions: [
-      listeningQuestion(festiveSongs[2]),
-      listeningQuestion(festiveSongs[1]),
-      listeningQuestion(festiveSongs[0]),
       {
         kind: 'emoji-song',
         line: '3️⃣ ⚪ 🐎 ❄️',
@@ -182,26 +166,28 @@ const themes: readonly [GameTheme, ...GameTheme[]] = [
       },
       {
         kind: 'word-substitution',
-        line: 'Joy to the snow, the Lord is come',
-        wrongWordIndex: 3,
-        answer: 'world',
-        alternatives: ['ворлд'],
+        line: 'На новогодней ёлке зажглись фонари.',
+        wrongWordIndex: 4,
+        answer: 'огоньки',
       },
     ],
   },
 ];
 
 export const defaultTheme = themes[0];
-export const findTheme = (id: string) =>
-  themes.find((theme) => theme.id === id);
+
 export const gamePresets = themes;
-export const quickStartPresets = themes
-  .filter(({ level }) => level)
-  .map(({ id, title, questions, durationSeconds, level }) => ({
-    id,
-    title,
-    questionCount: questions.length,
-    durationSeconds,
-    level,
-    roundCount: roundStarts(questions).length,
-  }));
+
+export function describePresets(games: readonly GameTheme[]) {
+  return games
+    .filter(({ level }) => level)
+    .map(({ id, title, questions, durationSeconds, level }) => ({
+      id,
+      title,
+      level,
+      durationSeconds,
+      questionCount: questions.length,
+      roundCount: roundStarts(questions).length,
+      hasAudio: questions.some(({ kind }) => isAudioQuestion(kind)),
+    }));
+}

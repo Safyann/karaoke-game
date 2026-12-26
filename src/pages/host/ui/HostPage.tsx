@@ -258,6 +258,12 @@ export function HostPage() {
       {settings?.presets?.length ? (
         <section className={styles.presets} aria-labelledby="presets-title">
           <h2 id="presets-title">Готовые сценарии</h2>
+          {settings.presets.every(({ hasAudio }) => !hasAudio) && (
+            <p>
+              Добавьте записи в <a href="/library">фонотеку</a>, чтобы в
+              сценариях появился музыкальный раунд.
+            </p>
+          )}
           <ul className={styles.presetList} role="list">
             {settings.presets.map((preset) => (
               <li key={preset.id}>
