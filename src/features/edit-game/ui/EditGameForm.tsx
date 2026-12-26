@@ -24,10 +24,12 @@ interface QuestionFields {
   line: string;
   answer: string;
   alternatives: string;
+  choices: string;
   songId: string;
   audioAssetId?: string;
   audioStartSeconds?: number;
   audioEndSeconds?: number;
+  audioContinuationEndSeconds?: number;
   hint: string;
   wrongWordIndex?: number;
   songSection?: SongSection;
@@ -42,6 +44,7 @@ function blankQuestion(): QuestionFields {
     line: '',
     answer: '',
     alternatives: '',
+    choices: '',
     songId: '',
     hint: '',
   };
@@ -75,19 +78,22 @@ function QuestionForm({
   const isEmoji = question.kind === 'emoji-song';
   const isSinging = question.kind === 'sing-missing-word';
   const isBacking = question.kind === 'backing-track' || isSinging;
-  const isIntro = question.kind === 'intro-song';
-  const isAudio = isBacking || isIntro;
+  const isChorus = question.kind === 'finish-chorus';
+  const usesRecording = question.kind === 'intro-song' || isChorus;
+  const isAudio = isBacking || usesRecording;
   const isSubstitution = question.kind === 'word-substitution';
   const section = question.songSection;
   const backingAudio = useRef<HTMLAudioElement>(null);
-  const backing = song?.assets.find(({ kind }) => kind === 'backing');
+  const previewAsset = isChorus
+    ? introFiles(song).find(({ id }) => id === question.audioAssetId)
+    : song?.assets.find(({ kind }) => kind === 'backing');
   const backingSongs = songs.filter(({ assets }) =>
     assets.some(({ kind }) => kind === 'backing'),
   );
   const introSongs = songs.filter((entry) => introFiles(entry).length > 0);
   const availableSongs = isBacking
     ? backingSongs
-    : isIntro
+    : usesRecording
       ? introSongs
       : songs;
 
@@ -95,21 +101,23 @@ function QuestionForm({
     if (
       kind === 'backing-track' ||
       kind === 'intro-song' ||
+      kind === 'finish-chorus' ||
       kind === 'sing-missing-word'
     ) {
-      const candidates = kind === 'intro-song' ? introSongs : backingSongs;
+      const needsRecording = kind === 'intro-song' || kind === 'finish-chorus';
+      const candidates = needsRecording ? introSongs : backingSongs;
       const selected = candidates.find(({ id }) => id === question.songId);
       let answer = question.answer;
-      if (kind === 'sing-missing-word') {
-        if (isAudio && !isSinging && answer === song?.title) answer = '';
-      } else if (!answer || isSinging) {
+      if (kind === 'sing-missing-word' || kind === 'finish-chorus') {
+        if (isAudio && !isSinging && !isChorus && answer === song?.title)
+          answer = '';
+      } else if (!answer || isSinging || isChorus) {
         answer = selected?.title ?? '';
       }
       onChange({
         kind,
         songId: selected?.id ?? '',
-        audioAssetId:
-          kind === 'intro-song' ? introFiles(selected)[0]?.id : undefined,
+        audioAssetId: needsRecording ? introFiles(selected)[0]?.id : undefined,
         answer,
       });
     } else if (
@@ -125,10 +133,11 @@ function QuestionForm({
     const selected = availableSongs.find(({ id }) => id === songId);
     onChange({
       songId,
-      audioAssetId: isIntro ? introFiles(selected)[0]?.id : undefined,
+      audioAssetId: usesRecording ? introFiles(selected)[0]?.id : undefined,
       answer:
         isAudio &&
         !isSinging &&
+        !isChorus &&
         (!question.answer || question.answer === song?.title)
           ? (selected?.title ?? '')
           : question.answer,
@@ -154,6 +163,7 @@ function QuestionForm({
             <option value="emoji-song">Угадай песню по эмодзи</option>
             <option value="backing-track">Угадай песню по минусовке</option>
             <option value="intro-song">Угадай по вступлению</option>
+            <option value="finish-chorus">Допой припев</option>
             <option value="word-substitution">Слово-подмена</option>
           </select>
         </label>
@@ -162,7 +172,7 @@ function QuestionForm({
         <label className={styles.field}>
           {isBacking
             ? 'Песня с минусовкой'
-            : isIntro
+            : usesRecording
               ? 'Песня с треком или отрывком'
               : 'Песня из фонотеки'}
           <select
@@ -185,12 +195,12 @@ function QuestionForm({
       {isBacking && backingSongs.length === 0 && (
         <p>Сначала добавьте песню с минусовкой в фонотеку.</p>
       )}
-      {isIntro && introSongs.length === 0 && (
+      {usesRecording && introSongs.length === 0 && (
         <p>Сначала добавьте трек или отрывок в фонотеку.</p>
       )}
-      {isIntro && song && (
+      {usesRecording && song && (
         <label className={styles.field}>
-          Запись для вступления
+          {isChorus ? 'Запись с вокалом' : 'Запись для вступления'}
           <select
             required
             value={question.audioAssetId ?? ''}
@@ -207,7 +217,7 @@ function QuestionForm({
           </select>
         </label>
       )}
-      {(!isAudio || isSinging) && song?.lyrics && (
+      {(!isAudio || isSinging || isChorus) && song?.lyrics && (
         <details>
           <summary>Посмотреть текст песни</summary>
           <p className={styles.lyrics}>{song.lyrics}</p>
@@ -233,20 +243,24 @@ function QuestionForm({
           />
         </label>
       )}
-      {section && isSinging && (
+      {((section && isSinging) || isChorus) && (
         <>
-          {song && backing && (
+          {song && previewAsset && (
             <audio
               ref={backingAudio}
               controls
               preload="metadata"
-              src={audioUrl(song.id, backing.id)}
-              aria-label={`Минусовка песни «${song.title}»`}
+              src={audioUrl(song.id, previewAsset.id)}
+              aria-label={`Прослушать «${song.title}»`}
             />
           )}
           <Field
             id={`audio-start-${question.id}`}
-            label="Начало в минусовке, секунды"
+            label={
+              isChorus
+                ? 'Начало фрагмента, секунды'
+                : 'Начало в минусовке, секунды'
+            }
             type="number"
             min={0}
             max={maxAudioStartSeconds}
@@ -261,7 +275,7 @@ function QuestionForm({
               })
             }
           />
-          {song && backing && (
+          {song && previewAsset && (
             <button
               type="button"
               className={styles.secondary}
@@ -278,7 +292,11 @@ function QuestionForm({
           )}
           <Field
             id={`audio-end-${question.id}`}
-            label="Конец в минусовке, секунды"
+            label={
+              isChorus
+                ? 'Пауза перед ответом, секунды'
+                : 'Конец в минусовке, секунды'
+            }
             type="number"
             min={0}
             max={maxAudioStartSeconds}
@@ -293,7 +311,7 @@ function QuestionForm({
               })
             }
           />
-          {song && backing && (
+          {song && previewAsset && (
             <button
               type="button"
               className={styles.secondary}
@@ -305,8 +323,29 @@ function QuestionForm({
                   });
               }}
             >
-              Поставить конец по плееру
+              {isChorus
+                ? 'Поставить паузу по плееру'
+                : 'Поставить конец по плееру'}
             </button>
+          )}
+          {isChorus && (
+            <Field
+              id={`audio-continuation-end-${question.id}`}
+              label="Конец продолжения, секунды"
+              type="number"
+              min={0}
+              max={maxAudioStartSeconds}
+              step="0.1"
+              required
+              value={question.audioContinuationEndSeconds ?? ''}
+              onChange={(event) =>
+                onChange({
+                  audioContinuationEndSeconds: event.currentTarget.value
+                    ? event.currentTarget.valueAsNumber
+                    : undefined,
+                })
+              }
+            />
           )}
         </>
       )}
@@ -347,11 +386,13 @@ function QuestionForm({
         maxLength={80}
         required
         label={
-          isEmoji || (isAudio && !isSinging)
-            ? 'Название песни'
-            : isSubstitution || isSinging
-              ? 'Правильное слово'
-              : 'Правильный ответ'
+          isChorus
+            ? 'Правильная следующая строка'
+            : isEmoji || (isAudio && !isSinging)
+              ? 'Название песни'
+              : isSubstitution || isSinging
+                ? 'Правильное слово'
+                : 'Правильный ответ'
         }
         value={question.answer}
         onChange={(event) => onChange({ answer: event.currentTarget.value })}
@@ -366,13 +407,20 @@ function QuestionForm({
         />
       )}
       <label className={styles.field}>
-        Допустимые варианты, каждый с новой строки
+        {isChorus
+          ? 'Три варианта, включая правильную строку'
+          : 'Допустимые варианты, каждый с новой строки'}
         <textarea
-          rows={2}
+          rows={isChorus ? 3 : 2}
           maxLength={650}
-          value={question.alternatives}
+          required={isChorus}
+          value={isChorus ? question.choices : question.alternatives}
           onChange={(event) =>
-            onChange({ alternatives: event.currentTarget.value })
+            onChange(
+              isChorus
+                ? { choices: event.currentTarget.value }
+                : { alternatives: event.currentTarget.value },
+            )
           }
         />
       </label>
@@ -412,6 +460,7 @@ export function EditGameForm({
         hint: question.hint ?? '',
         songId: question.songId ?? '',
         alternatives: question.alternatives?.join('\n') ?? '',
+        choices: question.choices?.join('\n') ?? '',
       })) ?? [blankQuestion()],
   );
   const [busy, setBusy] = useState(false);
@@ -423,7 +472,8 @@ export function EditGameForm({
     !questions[0].answer &&
     !questions[0].songId &&
     !questions[0].hint &&
-    !questions[0].alternatives;
+    !questions[0].alternatives &&
+    !questions[0].choices;
   const canAddSongRound =
     emptyDraft || questions.length <= maxGameQuestions - 2;
 
@@ -492,7 +542,9 @@ export function EditGameForm({
               audioAssetId,
               audioStartSeconds,
               audioEndSeconds,
+              audioContinuationEndSeconds,
               alternatives,
+              choices,
               wrongWordIndex,
               songSection,
             }) => ({
@@ -503,11 +555,29 @@ export function EditGameForm({
               wrongWordIndex:
                 kind === 'word-substitution' ? wrongWordIndex : undefined,
               songId: songId || undefined,
-              audioAssetId: kind === 'intro-song' ? audioAssetId : undefined,
+              audioAssetId:
+                kind === 'intro-song' || kind === 'finish-chorus'
+                  ? audioAssetId
+                  : undefined,
               audioStartSeconds:
-                kind === 'sing-missing-word' ? audioStartSeconds : undefined,
+                kind === 'sing-missing-word' || kind === 'finish-chorus'
+                  ? audioStartSeconds
+                  : undefined,
               audioEndSeconds:
-                kind === 'sing-missing-word' ? audioEndSeconds : undefined,
+                kind === 'sing-missing-word' || kind === 'finish-chorus'
+                  ? audioEndSeconds
+                  : undefined,
+              audioContinuationEndSeconds:
+                kind === 'finish-chorus'
+                  ? audioContinuationEndSeconds
+                  : undefined,
+              choices:
+                kind === 'finish-chorus'
+                  ? choices
+                      .split('\n')
+                      .map((choice) => choice.trim())
+                      .filter(Boolean)
+                  : undefined,
               songSection,
               alternatives: alternatives
                 .split('\n')

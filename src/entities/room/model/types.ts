@@ -33,6 +33,7 @@ interface ActiveQuestion extends BaseRound {
   participantCount: number;
   hint?: string;
   hasHint?: boolean;
+  choices?: readonly string[];
 }
 
 export type Round =

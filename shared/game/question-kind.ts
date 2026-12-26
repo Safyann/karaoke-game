@@ -4,4 +4,5 @@ export type QuestionKind =
   | 'emoji-song'
   | 'backing-track'
   | 'word-substitution'
-  | 'intro-song';
+  | 'intro-song'
+  | 'finish-chorus';

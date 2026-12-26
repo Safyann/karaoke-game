@@ -9,11 +9,13 @@ export interface GameQuestion {
   line: string;
   answer: string;
   alternatives?: string[];
+  choices?: readonly string[];
   hint?: string;
   wrongWordIndex?: number;
   audioAssetId?: string;
   audioStartSeconds?: number;
   audioEndSeconds?: number;
+  audioContinuationEndSeconds?: number;
   songId?: string;
   songSection?: SongSection;
 }

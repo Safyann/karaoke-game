@@ -26,6 +26,44 @@ function setup(questions = defaultTheme.questions) {
   };
 }
 
+test('chorus choices open after the clip and only the selected correct line scores', () => {
+  const choices = [
+    'Сцена ждёт людей',
+    'Мы увидим новый день',
+    'Скоро погаснет свет',
+  ];
+  const { round, players } = setup([
+    {
+      kind: 'finish-chorus',
+      line: 'Какую строку поют дальше?',
+      answer: choices[0],
+      choices,
+      audioStartSeconds: 2,
+      audioEndSeconds: 6,
+      audioContinuationEndSeconds: 11,
+    },
+  ]);
+  assert.equal(round.advance('waiting', 0), true);
+  const ready = round.view('first');
+  assert.equal(ready.phase, 'audio-ready');
+  assert.equal('choices' in ready || 'answer' in ready, false);
+  assert.equal(round.submit('first', 1, choices[0]), false);
+  assert.equal(round.startAudio(1), true);
+  const opened = round.view('first');
+  assert.equal(opened.phase, 'answering');
+  assert.deepEqual(new Set(opened.choices), new Set(choices));
+  assert.equal(opened.deadline - opened.serverTime, 30_000);
+  assert.equal('answer' in opened, false);
+  assert.equal(round.submit('first', 1, 'Другой ответ'), false);
+  assert.equal(round.submit('first', 1, choices[0]), true);
+  assert.equal(round.submit('second', 1, choices[1]), true);
+  const revealed = round.view('first');
+  assert.equal(revealed.phase, 'revealed');
+  assert.equal(revealed.answer, choices[0]);
+  assert.equal(players.get('first')?.score, 1);
+  assert.equal(players.get('second')?.score, 0);
+});
+
 test('ready scenarios contain 5, 6 and 7 rounds and can be copied into the editor', async () => {
   const readyGames = gamePresets.filter(({ ready }) => ready);
   assert.deepEqual(

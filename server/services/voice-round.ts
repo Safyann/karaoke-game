@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto';
+import { randomInt, randomUUID } from 'node:crypto';
 import type { GameTheme, QuestionKind } from '../models/game-themes.ts';
 import { isAudioQuestion, roundStarts } from '../models/game-themes.ts';
 import { introStages } from '../../shared/game/intro-stages.ts';
@@ -50,6 +50,7 @@ interface QuestionProgress extends RoundPosition {
   participantCount: number;
   hint?: string;
   hasHint: boolean;
+  choices?: readonly string[];
 }
 
 type RoundView =
@@ -102,6 +103,7 @@ export function createVoiceRound(
   let introStep = 0;
   let participants = new Set<string>();
   let answers = new Map<string, Submission>();
+  let choices: string[] = [];
 
   function currentRoundNumber() {
     return starts.filter((start) => start <= Math.max(0, questionIndex)).length;
@@ -127,9 +129,11 @@ export function createVoiceRound(
         : [];
     for (const [playerId, submission] of answers) {
       const matches =
-        accepted.includes(normalize(submission.text)) ||
-        (sungLines.length > 0 &&
-          sungLines.includes(normalizeSungLine(submission.text)));
+        kind === 'finish-chorus'
+          ? submission.text === answer
+          : accepted.includes(normalize(submission.text)) ||
+            (sungLines.length > 0 &&
+              sungLines.includes(normalizeSungLine(submission.text)));
       if (kind === 'word-substitution') {
         submission.wordFound = submission.selectedWord === wrongWordIndex;
         submission.replacementCorrect = matches;
@@ -163,9 +167,12 @@ export function createVoiceRound(
         .filter(([, player]) => !team || player.team === team)
         .map(([id]) => id),
     );
-    const { audioStartSeconds, audioEndSeconds } = questions[questionIndex];
+    const { kind, audioStartSeconds, audioEndSeconds } =
+      questions[questionIndex];
     const seconds =
-      audioEndSeconds !== undefined && audioStartSeconds !== undefined
+      kind !== 'finish-chorus' &&
+      audioEndSeconds !== undefined &&
+      audioStartSeconds !== undefined
         ? audioEndSeconds - audioStartSeconds
         : durationSeconds;
     deadline = now() + seconds * 1000;
@@ -185,6 +192,11 @@ export function createVoiceRound(
       }
       questionIndex += 1;
       answers = new Map();
+      choices = [...(questions[questionIndex].choices ?? [])];
+      for (let index = choices.length - 1; index > 0; index -= 1) {
+        const other = randomInt(index + 1);
+        [choices[index], choices[other]] = [choices[other], choices[index]];
+      }
       introStep = 0;
       if (isAudioQuestion(questions[questionIndex].kind)) {
         participants = new Set();
@@ -246,6 +258,7 @@ export function createVoiceRound(
       )
         return false;
       const kind = questions[questionIndex].kind;
+      if (kind === 'finish-chorus' && !choices.includes(text)) return false;
       const award =
         kind === 'intro-song'
           ? introStages[introStep].points
@@ -255,7 +268,8 @@ export function createVoiceRound(
       answers.set(playerId, { text, award, selectedWord });
       if (
         (teamCount || answers.size === participants.size) &&
-        questions[questionIndex].audioEndSeconds === undefined
+        (kind === 'finish-chorus' ||
+          questions[questionIndex].audioEndSeconds === undefined)
       )
         reveal();
       return true;
@@ -312,7 +326,12 @@ export function createVoiceRound(
           activeQuestion.kind === 'emoji-song' && Boolean(activeQuestion.hint),
       };
       if (phase === 'answering')
-        return { ...progress, phase, hint: questionHint(time) };
+        return {
+          ...progress,
+          phase,
+          hint: questionHint(time),
+          ...(choices.length && { choices }),
+        };
       return {
         ...progress,
         phase,

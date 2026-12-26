@@ -8,8 +8,10 @@ interface RoundAudioProps {
   endSeconds?: number;
   ready: boolean;
   busy: boolean;
-  onPlayback: () => void;
-  onSkip: () => void;
+  playLabel?: string;
+  onPlayback?: () => void;
+  onClipEnd?: () => void;
+  onSkip?: () => void;
 }
 
 export function RoundAudio({
@@ -18,10 +20,13 @@ export function RoundAudio({
   endSeconds,
   ready,
   busy,
+  playLabel,
   onPlayback,
+  onClipEnd,
   onSkip,
 }: RoundAudioProps) {
   const audio = useRef<HTMLAudioElement>(null);
+  const clipFinished = useRef(false);
   const [starting, setStarting] = useState(false);
   const [playing, setPlaying] = useState(false);
   const [error, setError] = useState('');
@@ -41,22 +46,28 @@ export function RoundAudio({
         startSeconds >= element.duration ||
         (endSeconds !== undefined && endSeconds > element.duration + 0.1)
       ) {
-        setError('Границы фрагмента выходят за пределы минусовки.');
+        setError('Границы фрагмента выходят за пределы записи.');
         return;
       }
       element.currentTime = startSeconds;
+      clipFinished.current = false;
       await element.play();
       if (audio.current !== element) return;
       setPlaying(!element.ended);
-      if (ready) onPlayback();
+      if (ready) onPlayback?.();
     } catch {
       if (audio.current === element)
-        setError(
-          'Не удалось воспроизвести минусовку. Попробуйте ещё раз или пропустите задание.',
-        );
+        setError('Не удалось воспроизвести запись. Попробуйте ещё раз.');
     } finally {
       if (audio.current === element) setStarting(false);
     }
+  }
+
+  function finishClip() {
+    setPlaying(false);
+    if (clipFinished.current) return;
+    clipFinished.current = true;
+    onClipEnd?.();
   }
 
   return (
@@ -73,21 +84,22 @@ export function RoundAudio({
             )
               return;
             event.currentTarget.pause();
-            setPlaying(false);
+            finishClip();
           }}
-          onEnded={() => setPlaying(false)}
+          onEnded={finishClip}
           onError={() =>
             setError('Аудиофайл не загрузился. Можно пропустить задание.')
           }
         />
       )}
       <div className={styles.audioActions}>
-        {src && (ready || !playing) && (
+        {src && !playing && (
           <Button onClick={() => void play()} disabled={busy || starting}>
-            {ready ? 'Включить минусовку' : 'Воспроизвести ещё раз'}
+            {playLabel ??
+              (ready ? 'Включить минусовку' : 'Воспроизвести ещё раз')}
           </Button>
         )}
-        {ready && (
+        {ready && onSkip && (
           <button
             className={styles.skip}
             type="button"
@@ -101,9 +113,9 @@ export function RoundAudio({
           </button>
         )}
       </div>
-      {!ready && playing && <p role="status">Минусовка играет</p>}
+      {playing && <p role="status">Аудио играет</p>}
       {(error || !src) && (
-        <p role="alert">{error || 'Минусовка недоступна.'}</p>
+        <p role="alert">{error || 'Аудиозапись недоступна.'}</p>
       )}
     </div>
   );

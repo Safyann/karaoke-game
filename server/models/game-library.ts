@@ -58,6 +58,7 @@ function parseQuestion(value: unknown, index: number): GameQuestion {
     kind !== 'emoji-song' &&
     kind !== 'backing-track' &&
     kind !== 'intro-song' &&
+    kind !== 'finish-chorus' &&
     kind !== 'word-substitution'
   ) {
     throw new GameValidationError(`Выберите тип задания ${index + 1}.`);
@@ -137,9 +138,24 @@ function parseQuestion(value: unknown, index: number): GameQuestion {
     throw new GameValidationError(`Выберите песню для задания ${index + 1}.`);
   const audioStartSeconds = value.audioStartSeconds;
   const audioEndSeconds = value.audioEndSeconds;
+  const isChorus = kind === 'finish-chorus';
+  const choices = Array.isArray(value.choices) ? value.choices.map(text) : [];
   if (
-    kind === 'sing-missing-word' &&
-    (songSection || audioStartSeconds !== undefined) &&
+    isChorus &&
+    (choices.length !== 3 ||
+      new Set(choices).size !== choices.length ||
+      !choices.includes(answer) ||
+      choices.some((choice) => !choice || choice.length > 80))
+  ) {
+    throw new GameValidationError(
+      `Для задания ${index + 1} нужны три разные строки, включая правильную.`,
+    );
+  }
+  const audioContinuationEndSeconds = value.audioContinuationEndSeconds;
+  if (
+    (isChorus ||
+      (kind === 'sing-missing-word' &&
+        (songSection || audioStartSeconds !== undefined))) &&
     (typeof audioStartSeconds !== 'number' ||
       !Number.isFinite(audioStartSeconds) ||
       audioStartSeconds < 0 ||
@@ -150,8 +166,9 @@ function parseQuestion(value: unknown, index: number): GameQuestion {
     );
   }
   if (
-    kind === 'sing-missing-word' &&
-    (songSection || audioEndSeconds !== undefined) &&
+    (isChorus ||
+      (kind === 'sing-missing-word' &&
+        (songSection || audioEndSeconds !== undefined))) &&
     (typeof audioEndSeconds !== 'number' ||
       typeof audioStartSeconds !== 'number' ||
       !Number.isFinite(audioEndSeconds) ||
@@ -162,8 +179,20 @@ function parseQuestion(value: unknown, index: number): GameQuestion {
       `Укажите конец фрагмента после его начала в задании ${index + 1}.`,
     );
   }
+  if (
+    isChorus &&
+    (typeof audioContinuationEndSeconds !== 'number' ||
+      typeof audioEndSeconds !== 'number' ||
+      !Number.isFinite(audioContinuationEndSeconds) ||
+      audioContinuationEndSeconds <= audioEndSeconds ||
+      audioContinuationEndSeconds > maxAudioStartSeconds)
+  ) {
+    throw new GameValidationError(
+      `Укажите конец продолжения в задании ${index + 1}.`,
+    );
+  }
   const audioAssetId = text(value.audioAssetId);
-  if (kind === 'intro-song' && (!songId || !audioAssetId)) {
+  if ((kind === 'intro-song' || isChorus) && (!songId || !audioAssetId)) {
     throw new GameValidationError(
       `Выберите трек или отрывок для задания ${index + 1}.`,
     );
@@ -177,23 +206,32 @@ function parseQuestion(value: unknown, index: number): GameQuestion {
         ? 'Послушайте минусовку и назовите песню.'
         : kind === 'intro-song'
           ? 'Послушайте вступление и назовите песню.'
-          : line,
+          : isChorus
+            ? 'Какую строку поют дальше?'
+            : line,
     answer,
     ...(kind === 'emoji-song' && hint && { hint }),
     ...(kind === 'word-substitution' && { wrongWordIndex }),
-    ...(kind === 'intro-song' && { audioAssetId }),
-    ...(kind === 'sing-missing-word' &&
+    ...((kind === 'intro-song' || isChorus) && { audioAssetId }),
+    ...((kind === 'sing-missing-word' || isChorus) &&
       typeof audioStartSeconds === 'number' && { audioStartSeconds }),
-    ...(kind === 'sing-missing-word' &&
+    ...((kind === 'sing-missing-word' || isChorus) &&
       typeof audioEndSeconds === 'number' && { audioEndSeconds }),
+    ...(isChorus &&
+      typeof audioContinuationEndSeconds === 'number' && {
+        choices,
+        audioContinuationEndSeconds,
+      }),
     ...(songSection && { songSection }),
-    alternatives: [
-      ...new Set(
-        alternatives
-          .map((alternative: string) => alternative.trim())
-          .filter(Boolean),
-      ),
-    ],
+    alternatives: isChorus
+      ? []
+      : [
+          ...new Set(
+            alternatives
+              .map((alternative: string) => alternative.trim())
+              .filter(Boolean),
+          ),
+        ],
     ...(songId && { songId }),
   };
 }
@@ -238,7 +276,7 @@ async function attachAudio(questions: [GameQuestion, ...GameQuestion[]]) {
       throw new GameValidationError('Песня из фонотеки больше недоступна.');
     for (const question of questions) {
       if (!isAudioQuestion(question.kind) || question.songId !== id) continue;
-      if (question.kind === 'intro-song') {
+      if (question.kind === 'intro-song' || question.kind === 'finish-chorus') {
         const asset = song.assets.find(
           ({ id: assetId, kind }) =>
             assetId === question.audioAssetId &&

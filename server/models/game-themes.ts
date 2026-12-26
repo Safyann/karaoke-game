@@ -15,6 +15,7 @@ export function isAudioQuestion(kind: QuestionKind | undefined) {
   return (
     kind === 'backing-track' ||
     kind === 'intro-song' ||
+    kind === 'finish-chorus' ||
     kind === 'sing-missing-word'
   );
 }
@@ -25,10 +26,12 @@ export interface GameQuestion {
   answer: string;
   hint?: string;
   alternatives?: readonly string[];
+  choices?: readonly string[];
   songId?: string;
   audioAssetId?: string;
   audioStartSeconds?: number;
   audioEndSeconds?: number;
+  audioContinuationEndSeconds?: number;
   wrongWordIndex?: number;
   songSection?: SongSection;
 }
@@ -46,6 +49,7 @@ export function roundStarts(questions: GameTheme['questions']) {
   return questions.flatMap((question, index) =>
     index === 0 ||
     question.songSection === 'verse' ||
+    question.kind === 'finish-chorus' ||
     questions[index - 1].songSection === 'chorus' ||
     (question.kind ?? 'missing-word') !==
       (questions[index - 1].kind ?? 'missing-word')

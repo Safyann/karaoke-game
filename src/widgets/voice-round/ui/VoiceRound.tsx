@@ -17,6 +17,7 @@ function roundProgress(round: Round) {
 
 function roundTitle(round: Round) {
   if (round.kind === 'intro-song') return 'Угадай по вступлению';
+  if (round.kind === 'finish-chorus') return 'Допой припев';
   if (round.kind === 'word-substitution') return 'Слово-подмена';
   if (round.kind === 'sing-missing-word') return 'Пропой пропущенное слово';
   if (round.kind === 'backing-track') return 'Угадай песню по минусовке';
@@ -149,6 +150,19 @@ export function HostVoiceRound({
             onSkip={onSkipAudio}
           />
         )}
+      {round.kind === 'finish-chorus' && round.phase === 'audio-ready' && (
+        <RoundAudio
+          key={`${round.id}:${round.question}:clip`}
+          src={audioUrl}
+          startSeconds={audioStartSeconds}
+          endSeconds={audioEndSeconds}
+          ready
+          busy={busy}
+          playLabel="Включить фрагмент"
+          onClipEnd={onPlayback}
+          onSkip={onSkipAudio}
+        />
+      )}
       {(round.kind === 'backing-track' || round.kind === 'sing-missing-word') &&
         (round.phase === 'audio-ready' || round.phase === 'answering') && (
           <RoundAudio
@@ -163,10 +177,19 @@ export function HostVoiceRound({
           />
         )}
       {round.phase === 'answering' && (
-        <div className={styles.statusBar}>
-          <Countdown id="host-timer" deadline={round.localDeadline} />
-          <AnswerCount round={round} />
-        </div>
+        <>
+          {round.choices && (
+            <ol>
+              {round.choices.map((choice) => (
+                <li key={choice}>{choice}</li>
+              ))}
+            </ol>
+          )}
+          <div className={styles.statusBar}>
+            <Countdown id="host-timer" deadline={round.localDeadline} />
+            <AnswerCount round={round} />
+          </div>
+        </>
       )}
       {round.phase === 'revealed' && (
         <>
@@ -176,6 +199,17 @@ export function HostVoiceRound({
               : 'Правильный ответ'}
             : {answerLabel(round)}
           </p>
+          {round.kind === 'finish-chorus' && audioUrl && (
+            <RoundAudio
+              key={`${round.id}:${round.question}:continuation`}
+              src={audioUrl}
+              startSeconds={audioStartSeconds}
+              endSeconds={audioEndSeconds}
+              ready={false}
+              busy={busy}
+              playLabel="Включить продолжение"
+            />
+          )}
           <Button disabled={busy} onClick={onAdvance}>
             {round.question === round.total
               ? 'Показать итоги'
@@ -216,7 +250,9 @@ export function PlayerVoiceRound({
     result =
       round.kind === 'intro-song'
         ? 'Ждём, пока ведущий включит вступление.'
-        : 'Ждём, пока ведущий включит минусовку.';
+        : round.kind === 'finish-chorus'
+          ? 'Варианты ответа появятся после фрагмента.'
+          : 'Ждём, пока ведущий включит минусовку.';
   if (round.phase === 'answering') {
     if (watching) result = 'Сейчас отвечает другая команда.';
     else if (!round.eligible)
@@ -296,7 +332,23 @@ export function PlayerVoiceRound({
             )}
           {round.eligible &&
             !round.submitted &&
-            (choosingWord ? (
+            (round.choices ? (
+              <div
+                className={styles.answerChoices}
+                role="group"
+                aria-label="Следующая строка"
+              >
+                {round.choices.map((choice) => (
+                  <Button
+                    key={choice}
+                    disabled={busy}
+                    onClick={() => onAnswer(choice)}
+                  >
+                    {choice}
+                  </Button>
+                ))}
+              </div>
+            ) : choosingWord ? (
               <SubstitutionAnswer
                 key={`${round.id}:${round.question}`}
                 line={round.line}

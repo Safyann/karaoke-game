@@ -2,6 +2,12 @@ import { teamForPosition } from '../../shared/game/teams.ts';
 import { roundStarts } from '../models/game-themes.ts';
 import type { GameTheme } from '../models/game-themes.ts';
 
+function startsSongTurn(question: GameTheme['questions'][number] | undefined) {
+  return (
+    question?.songSection === 'verse' || question?.kind === 'finish-chorus'
+  );
+}
+
 export function planTeamTurns(
   questions: GameTheme['questions'],
   teamCount: number,
@@ -14,21 +20,21 @@ export function planTeamTurns(
 
   for (let start = 0; start < rounds.length;) {
     const first = rounds[start];
-    if (first.songSection !== 'verse') {
+    if (!startsSongTurn(first)) {
       start += 1;
       continue;
     }
 
     let end = start + 1;
-    while (
-      rounds[end]?.songSection === 'verse' &&
-      rounds[end].kind === first.kind
-    )
+    while (startsSongTurn(rounds[end]) && rounds[end].kind === first.kind)
       end += 1;
     if ((end - start) % teamCount !== 0) {
       return {
         turns,
-        error: 'Добавьте каждой команде по куплету и припеву в песенном блоке.',
+        error:
+          first.kind === 'finish-chorus'
+            ? 'Добавьте каждой команде своё задание «Допой припев».'
+            : 'Добавьте каждой команде по куплету и припеву в песенном блоке.',
       };
     }
 

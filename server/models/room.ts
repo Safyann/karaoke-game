@@ -50,8 +50,12 @@ export type RoomState = ReturnType<typeof createRoomState>;
 export function roomView(room: Room) {
   const round = room.round.view();
   const question = room.theme.questions[round.question - 1];
+  const revealChorus =
+    round.phase === 'revealed' && question?.kind === 'finish-chorus';
   const audioUrl =
-    (round.phase === 'audio-ready' || round.phase === 'answering') &&
+    (round.phase === 'audio-ready' ||
+      round.phase === 'answering' ||
+      revealChorus) &&
     isAudioQuestion(question?.kind) &&
     question?.songId &&
     question.audioAssetId
@@ -63,8 +67,16 @@ export function roomView(room: Room) {
     teamCount: room.teamCount,
     round,
     audioUrl,
-    audioStartSeconds: audioUrl ? question?.audioStartSeconds : undefined,
-    audioEndSeconds: audioUrl ? question?.audioEndSeconds : undefined,
+    audioStartSeconds: audioUrl
+      ? revealChorus
+        ? question?.audioEndSeconds
+        : question?.audioStartSeconds
+      : undefined,
+    audioEndSeconds: audioUrl
+      ? revealChorus
+        ? question?.audioContinuationEndSeconds
+        : question?.audioEndSeconds
+      : undefined,
     themeId: room.theme.id,
   };
 }

@@ -48,6 +48,11 @@
   line-height: 1.2;
 }
 
+.answerChoices {
+  display: grid;
+  gap: 0.65rem;
+}
+
 .stageLine {
   font-size: clamp(1.7rem, 5vw, 4.5rem);
   max-width: 24ch;
