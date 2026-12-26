@@ -9,7 +9,11 @@ import {
 } from 'node:fs/promises';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { maxGameQuestions } from '../../shared/game/game-limits.ts';
+import {
+  maxAudioStartSeconds,
+  maxGameQuestions,
+  maxSongSectionLength,
+} from '../../shared/game/game-limits.ts';
 import { gamePresets, isAudioQuestion, roundStarts } from './game-themes.ts';
 import type { GameTheme, GameQuestion } from './game-themes.ts';
 import { getSong, listSongs } from './song-library.ts';
@@ -47,6 +51,7 @@ function parseQuestion(value: unknown, index: number): GameQuestion {
   const line = text(value.line);
   const answer = text(value.answer);
   const kind = value.kind ?? 'missing-word';
+  const songSection = value.songSection;
   if (
     kind !== 'missing-word' &&
     kind !== 'sing-missing-word' &&
@@ -57,6 +62,16 @@ function parseQuestion(value: unknown, index: number): GameQuestion {
   ) {
     throw new GameValidationError(`Выберите тип задания ${index + 1}.`);
   }
+  if (
+    songSection !== undefined &&
+    ((songSection !== 'verse' && songSection !== 'chorus') ||
+      (kind !== 'sing-missing-word' && kind !== 'word-substitution'))
+  ) {
+    throw new GameValidationError(
+      `Проверьте часть песни в задании ${index + 1}.`,
+    );
+  }
+  const lineLimit = songSection ? maxSongSectionLength : 300;
   if (!answer || answer.length > 80) {
     throw new GameValidationError(
       `Укажите правильный ответ до 80 символов для задания ${index + 1}.`,
@@ -67,10 +82,10 @@ function parseQuestion(value: unknown, index: number): GameQuestion {
     typeof value.wrongWordIndex === 'number' ? value.wrongWordIndex : undefined;
   if (
     kind === 'word-substitution' &&
-    (line.length > 300 || !wordAt(line, wrongWordIndex))
+    (line.length > lineLimit || !wordAt(line, wrongWordIndex))
   ) {
     throw new GameValidationError(
-      `Введите строку до 300 символов и отметьте подменённое слово в задании ${index + 1}.`,
+      `Введите текст до ${lineLimit} символов и отметьте подменённое слово в задании ${index + 1}.`,
     );
   }
   if (kind === 'emoji-song') {
@@ -92,11 +107,11 @@ function parseQuestion(value: unknown, index: number): GameQuestion {
     }
   } else if (
     (kind === 'missing-word' || kind === 'sing-missing-word') &&
-    (line.length > 300 ||
+    (line.length > lineLimit ||
       line.match(/_+/gu)?.filter((blank) => blank === '___').length !== 1)
   ) {
     throw new GameValidationError(
-      `В задании ${index + 1} нужна строка до 300 символов с одним пропуском ___.`,
+      `В задании ${index + 1} нужен текст до ${lineLimit} символов с одним пропуском ___.`,
     );
   }
   const alternatives: unknown = value.alternatives ?? [];
@@ -116,6 +131,35 @@ function parseQuestion(value: unknown, index: number): GameQuestion {
   if ((kind === 'backing-track' || kind === 'sing-missing-word') && !songId) {
     throw new GameValidationError(
       `Выберите песню с минусовкой для задания ${index + 1}.`,
+    );
+  }
+  if (songSection && !songId)
+    throw new GameValidationError(`Выберите песню для задания ${index + 1}.`);
+  const audioStartSeconds = value.audioStartSeconds;
+  const audioEndSeconds = value.audioEndSeconds;
+  if (
+    kind === 'sing-missing-word' &&
+    (songSection || audioStartSeconds !== undefined) &&
+    (typeof audioStartSeconds !== 'number' ||
+      !Number.isFinite(audioStartSeconds) ||
+      audioStartSeconds < 0 ||
+      audioStartSeconds > maxAudioStartSeconds)
+  ) {
+    throw new GameValidationError(
+      `Укажите начало фрагмента в секундах в задании ${index + 1}.`,
+    );
+  }
+  if (
+    kind === 'sing-missing-word' &&
+    (songSection || audioEndSeconds !== undefined) &&
+    (typeof audioEndSeconds !== 'number' ||
+      typeof audioStartSeconds !== 'number' ||
+      !Number.isFinite(audioEndSeconds) ||
+      audioEndSeconds <= audioStartSeconds ||
+      audioEndSeconds > maxAudioStartSeconds)
+  ) {
+    throw new GameValidationError(
+      `Укажите конец фрагмента после его начала в задании ${index + 1}.`,
     );
   }
   const audioAssetId = text(value.audioAssetId);
@@ -138,6 +182,11 @@ function parseQuestion(value: unknown, index: number): GameQuestion {
     ...(kind === 'emoji-song' && hint && { hint }),
     ...(kind === 'word-substitution' && { wrongWordIndex }),
     ...(kind === 'intro-song' && { audioAssetId }),
+    ...(kind === 'sing-missing-word' &&
+      typeof audioStartSeconds === 'number' && { audioStartSeconds }),
+    ...(kind === 'sing-missing-word' &&
+      typeof audioEndSeconds === 'number' && { audioEndSeconds }),
+    ...(songSection && { songSection }),
     alternatives: [
       ...new Set(
         alternatives
@@ -147,6 +196,36 @@ function parseQuestion(value: unknown, index: number): GameQuestion {
     ],
     ...(songId && { songId }),
   };
+}
+
+function validateSongRounds(questions: GameQuestion[]) {
+  for (const [index, question] of questions.entries()) {
+    if (!question.songSection) continue;
+    if (
+      question.songSection === 'chorus' &&
+      questions[index - 1]?.songSection === 'verse'
+    )
+      continue;
+    const chorus = questions[index + 1];
+    if (
+      question.songSection !== 'verse' ||
+      chorus?.songSection !== 'chorus' ||
+      chorus.kind !== question.kind ||
+      chorus.songId !== question.songId
+    ) {
+      throw new GameValidationError(
+        'Песенный раунд должен состоять из куплета и припева одной песни.',
+      );
+    }
+    if (
+      question.kind === 'sing-missing-word' &&
+      Number(chorus.audioStartSeconds) < Number(question.audioEndSeconds)
+    ) {
+      throw new GameValidationError(
+        'Припев должен начинаться после окончания куплета.',
+      );
+    }
+  }
 }
 
 async function attachAudio(questions: [GameQuestion, ...GameQuestion[]]) {
@@ -213,6 +292,7 @@ export async function validateGame(
   }
   const [first, ...rest] = questions.map(parseQuestion);
   const parsed: [GameQuestion, ...GameQuestion[]] = [first, ...rest];
+  validateSongRounds(parsed);
   await attachAudio(parsed);
   return { title, category, durationSeconds, questions: parsed };
 }

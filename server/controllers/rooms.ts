@@ -3,6 +3,8 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import QRCode from 'qrcode';
 import { maxSungAnswerLength } from '../../shared/game/game-limits.ts';
 import { defaultTheme, describePresets } from '../models/game-themes.ts';
+import { maxRoomPlayers, teamForPosition } from '../../shared/game/teams.ts';
+import { planTeamTurns } from '../services/team-turns.ts';
 import {
   listGameOptions,
   loadPresets,
@@ -10,7 +12,12 @@ import {
 } from '../models/game-library.ts';
 import { json, readJson } from '../helpers/http.ts';
 import { isHost } from '../middlewares/access.ts';
-import { playerView, roomView, setRoomTheme } from '../models/room.ts';
+import {
+  playerView,
+  roomView,
+  setRoomTeamCount,
+  setRoomTheme,
+} from '../models/room.ts';
 import type { Room, RoomState } from '../models/room.ts';
 
 export interface RoomNetwork {
@@ -45,9 +52,15 @@ export async function joinRoom(
   }
   const existingPlayer = room.players.get(data.playerId);
   if (existingPlayer) return json(response, 200, { player: existingPlayer });
-  if (room.players.size >= 32)
+  if (room.players.size >= maxRoomPlayers)
     return json(response, 409, { error: 'Комната заполнена.' });
-  const player = { number: room.players.size + 1, name, score: 0 };
+  const number = room.players.size + 1;
+  const player = {
+    number,
+    name,
+    score: 0,
+    ...(room.teamCount && { team: teamForPosition(number, room.teamCount) }),
+  };
   room.players.set(data.playerId, player);
   return json(response, 201, { player });
 }
@@ -139,7 +152,8 @@ export function roomNotFound(response: Response) {
   });
 }
 
-type RoundAction = 'advance' | 'answer' | 'theme' | 'play-audio' | 'skip-audio';
+type RoundAction =
+  'advance' | 'answer' | 'theme' | 'mode' | 'play-audio' | 'skip-audio';
 
 export function roundAction(action: RoundAction) {
   return async (request: Request, response: Response, currentRoom: Room) => {
@@ -153,6 +167,25 @@ export function roundAction(action: RoundAction) {
       data = await readJson(request);
     } catch {
       return json(response, 400, { error: 'Попробуйте ещё раз.' });
+    }
+    if (action === 'mode') {
+      const { teamCount } = data;
+      if (
+        typeof teamCount !== 'number' ||
+        !Number.isInteger(teamCount) ||
+        teamCount < 0 ||
+        teamCount > maxRoomPlayers
+      )
+        return json(response, 400, {
+          error: 'Укажите число команд в пределах размера комнаты.',
+        });
+      if (currentRoom.round.view().phase !== 'waiting')
+        return json(response, 409, {
+          error: 'Режим выбирается перед началом игры.',
+        });
+      if (currentRoom.teamCount !== teamCount)
+        setRoomTeamCount(currentRoom, teamCount);
+      return json(response, 200, roomView(currentRoom));
     }
     if (action === 'theme') {
       const theme =
@@ -188,6 +221,25 @@ export function roundAction(action: RoundAction) {
       return json(response, 200, roomView(currentRoom));
     }
     if (action === 'advance') {
+      if (
+        currentRoom.teamCount &&
+        currentRoom.round.view().phase === 'waiting'
+      ) {
+        const { turns, error } = planTeamTurns(
+          currentRoom.theme.questions,
+          currentRoom.teamCount,
+        );
+        if (currentRoom.players.size < currentRoom.teamCount)
+          return json(response, 409, {
+            error: 'Для каждой команды нужен хотя бы один игрок.',
+          });
+        if (turns.length < currentRoom.teamCount)
+          return json(response, 409, {
+            error:
+              'Выберите игру с достаточным числом раундов для всех команд.',
+          });
+        if (error) return json(response, 409, { error });
+      }
       if (
         (data.phase !== 'waiting' && data.phase !== 'revealed') ||
         typeof data.question !== 'number' ||

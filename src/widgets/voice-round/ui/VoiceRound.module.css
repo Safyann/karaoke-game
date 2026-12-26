@@ -58,6 +58,14 @@
   font-size: 1.25rem;
 }
 
+.songText {
+  max-width: 52ch;
+  font-size: clamp(1.15rem, 3vw, 2.4rem);
+  line-height: 1.4;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
 .emoji {
   font-size: clamp(2rem, 7vw, 5rem);
   overflow-wrap: anywhere;

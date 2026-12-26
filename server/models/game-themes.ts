@@ -8,6 +8,7 @@ import {
   winterWords,
 } from './new-year-rounds.ts';
 import type { QuestionKind } from '../../shared/game/question-kind.ts';
+import type { SongSection } from '../../shared/game/song-section.ts';
 export type { QuestionKind } from '../../shared/game/question-kind.ts';
 
 export function isAudioQuestion(kind: QuestionKind | undefined) {
@@ -26,7 +27,10 @@ export interface GameQuestion {
   alternatives?: readonly string[];
   songId?: string;
   audioAssetId?: string;
+  audioStartSeconds?: number;
+  audioEndSeconds?: number;
   wrongWordIndex?: number;
+  songSection?: SongSection;
 }
 
 export interface GameTheme {
@@ -41,6 +45,8 @@ export interface GameTheme {
 export function roundStarts(questions: GameTheme['questions']) {
   return questions.flatMap((question, index) =>
     index === 0 ||
+    question.songSection === 'verse' ||
+    questions[index - 1].songSection === 'chorus' ||
     (question.kind ?? 'missing-word') !==
       (questions[index - 1].kind ?? 'missing-word')
       ? [index]

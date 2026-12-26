@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { introStages } from '../../../../shared/game/intro-stages';
+import { songSectionLabels } from '../../../../shared/game/song-section';
 import type { Round } from '../../../entities/room';
 import { VoiceAnswer } from '../../../features/voice-answer';
 import { Button, Countdown, WordLine } from '../../../shared/ui';
@@ -33,19 +34,20 @@ function RoundPrompt({
 }) {
   if (!('line' in round)) return null;
   const lineStyle = phone ? styles.phoneLine : styles.stageLine;
+  const promptStyle = [
+    lineStyle,
+    round.kind === 'emoji-song' && styles.emoji,
+    round.songSection && styles.songText,
+  ]
+    .filter(Boolean)
+    .join(' ');
   const line =
     round.kind === 'sing-missing-word' && round.phase === 'revealed'
       ? round.line.replace('___', () => round.answer)
       : round.line;
   return (
     <>
-      <p
-        className={
-          round.kind === 'emoji-song'
-            ? `${lineStyle} ${styles.emoji}`
-            : lineStyle
-        }
-      >
+      <p className={promptStyle}>
         {round.kind === 'word-substitution' && round.phase === 'revealed' ? (
           <WordLine line={round.line} highlight={round.wrongWordIndex} />
         ) : (
@@ -70,6 +72,15 @@ function AnswerCount({
 }: {
   round: Extract<Round, { phase: 'answering' }>;
 }) {
+  if (round.activeTeam) {
+    return (
+      <p aria-live="polite">
+        {round.answeredCount
+          ? 'Ответ команды принят.'
+          : `Ждём ответ команды ${round.activeTeam}`}
+      </p>
+    );
+  }
   return (
     <p aria-live="polite">
       Ответили {round.answeredCount} из {round.participantCount}
@@ -80,6 +91,8 @@ function AnswerCount({
 interface HostProps {
   round: Round;
   audioUrl?: string;
+  audioStartSeconds?: number;
+  audioEndSeconds?: number;
   themeTitle?: string;
   busy: boolean;
   onAdvance: () => void;
@@ -90,6 +103,8 @@ interface HostProps {
 export function HostVoiceRound({
   round,
   audioUrl,
+  audioStartSeconds,
+  audioEndSeconds,
   themeTitle,
   busy,
   onAdvance,
@@ -117,6 +132,10 @@ export function HostVoiceRound({
         </span>
       </header>
       {themeTitle && <p>{themeTitle}</p>}
+      {round.activeTeam && round.phase !== 'finished' && (
+        <p>Ход команды {round.activeTeam}</p>
+      )}
+      {round.songSection && <h2>{songSectionLabels[round.songSection]}</h2>}
       <RoundPrompt round={round} />
       {round.kind === 'intro-song' &&
         (round.phase === 'audio-ready' || round.phase === 'answering') && (
@@ -135,6 +154,8 @@ export function HostVoiceRound({
           <RoundAudio
             key={`${round.id}:${round.question}`}
             src={audioUrl}
+            startSeconds={audioStartSeconds}
+            endSeconds={audioEndSeconds}
             ready={round.phase === 'audio-ready'}
             busy={busy}
             onPlayback={onPlayback}
@@ -171,6 +192,7 @@ export function HostVoiceRound({
 interface PlayerProps {
   round: Round;
   score: number;
+  team?: number;
   busy: boolean;
   onAnswer: (answer: string, selectedWord?: number) => void;
 }
@@ -178,6 +200,7 @@ interface PlayerProps {
 export function PlayerVoiceRound({
   round,
   score,
+  team,
   busy,
   onAnswer,
 }: PlayerProps) {
@@ -187,6 +210,7 @@ export function PlayerVoiceRound({
     round.phase === 'answering' &&
     round.eligible &&
     !round.submitted;
+  const watching = Boolean(round.activeTeam && team !== round.activeTeam);
   let result = '';
   if (round.phase === 'audio-ready')
     result =
@@ -194,22 +218,28 @@ export function PlayerVoiceRound({
         ? 'Ждём, пока ведущий включит вступление.'
         : 'Ждём, пока ведущий включит минусовку.';
   if (round.phase === 'answering') {
-    if (!round.eligible) result = 'Ты сможешь ответить со следующего задания.';
-    else if (round.submitted) result = 'Ответ принят. Ждём остальных игроков.';
+    if (watching) result = 'Сейчас отвечает другая команда.';
+    else if (!round.eligible)
+      result = 'Ты сможешь ответить со следующего задания.';
+    else if (round.submitted)
+      result = round.songSection
+        ? 'Ответ принят. Дождись конца фрагмента.'
+        : 'Ответ принят. Ждём остальных игроков.';
   }
   if (round.phase === 'revealed') {
     const points = round.points ?? 1;
+    const missingAnswer = watching ? '' : 'Ответ не отправлен.';
     if (round.kind === 'word-substitution') {
       const outcome = round.submitted
         ? `${round.wordFound ? 'Подмена найдена.' : 'Подмена пропущена.'} ${round.replacementCorrect ? 'Замена верна.' : 'Замена не засчитана.'} ${points ? `+${points} ${points === 1 ? 'балл' : 'балла'}.` : ''}`.trim()
-        : 'Ответ не отправлен.';
+        : missingAnswer;
       result = `${outcome} Правильное слово: ${answerLabel(round)}.`;
     } else {
       const outcome = round.submitted
         ? round.correct
           ? `Верно! +${points} ${points === 1 ? 'балл' : 'балла'}.`
           : 'Ответ не совпал.'
-        : 'Ответ не отправлен.';
+        : missingAnswer;
       result = `${outcome} Правильный ответ: ${answerLabel(round)}.`;
     }
   }
@@ -222,6 +252,10 @@ export function PlayerVoiceRound({
           {round.phase === 'finished' ? 'Раунд завершён' : roundProgress(round)}
         </span>
       </div>
+      {round.activeTeam && round.phase !== 'finished' && (
+        <p>Ход команды {round.activeTeam}</p>
+      )}
+      {round.songSection && <h3>{songSectionLabels[round.songSection]}</h3>}
       {!choosingWord && <RoundPrompt round={round} phone />}
       {round.phase === 'answering' && (
         <>
@@ -281,7 +315,8 @@ export function PlayerVoiceRound({
       )}
       <p role="status">{result}</p>
       <p>
-        Твой счёт: <strong id="player-score">{score}</strong>
+        {team ? 'Счёт твоей команды' : 'Твой счёт'}:{' '}
+        <strong id="player-score">{score}</strong>
       </p>
     </section>
   );

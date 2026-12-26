@@ -23,7 +23,7 @@ export async function writeGame(
 ) {
   let data;
   try {
-    data = await readJson(request, 96 * 1024);
+    data = await readJson(request, 256 * 1024);
   } catch {
     return json(response, 400, {
       error: 'Не удалось прочитать игру. Проверьте поля и попробуйте снова.',

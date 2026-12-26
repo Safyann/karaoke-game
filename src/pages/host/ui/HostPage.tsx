@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useState } from 'react';
+import { maxRoomPlayers } from '../../../../shared/game/teams';
 import {
   advanceRound,
+  chooseTeamCount,
   chooseTheme,
   controlRoundAudio,
   createRoom,
@@ -157,9 +159,29 @@ function Lobby({
             </h1>
             <p>Подключите телефоны и компьютер к одной Wi-Fi-сети.</p>
             {picker}
+            <label className={styles.network}>
+              Количество команд
+              <select
+                value={room.teamCount}
+                disabled={busy}
+                onChange={(event) => {
+                  const teamCount = Number(event.currentTarget.value);
+                  void mutate(() => chooseTeamCount(code, teamCount));
+                }}
+              >
+                <option value={0}>Каждый за себя</option>
+                {Array.from({ length: maxRoomPlayers }, (_, index) => (
+                  <option key={index + 1} value={index + 1}>
+                    {index + 1}
+                  </option>
+                ))}
+              </select>
+            </label>
             <Button
               onClick={advance}
-              disabled={busy || room.players.length === 0}
+              disabled={
+                busy || room.players.length < Math.max(1, room.teamCount)
+              }
             >
               Начать раунд
             </Button>
@@ -171,6 +193,8 @@ function Lobby({
           <HostVoiceRound
             round={room.round}
             audioUrl={room.audioUrl}
+            audioStartSeconds={room.audioStartSeconds}
+            audioEndSeconds={room.audioEndSeconds}
             themeTitle={theme?.title}
             busy={busy}
             onAdvance={advance}

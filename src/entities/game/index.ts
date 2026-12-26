@@ -1,5 +1,6 @@
 import { request } from '../../shared/api/request';
 import type { QuestionKind } from '../../../shared/game/question-kind';
+import type { SongSection } from '../../../shared/game/song-section';
 
 export type { QuestionKind } from '../../../shared/game/question-kind';
 
@@ -11,7 +12,10 @@ export interface GameQuestion {
   hint?: string;
   wrongWordIndex?: number;
   audioAssetId?: string;
+  audioStartSeconds?: number;
+  audioEndSeconds?: number;
   songId?: string;
+  songSection?: SongSection;
 }
 
 export interface GameDraft {

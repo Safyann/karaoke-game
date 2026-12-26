@@ -1,5 +1,6 @@
 export {
   advanceRound,
+  chooseTeamCount,
   chooseTheme,
   controlRoundAudio,
   createRoom,

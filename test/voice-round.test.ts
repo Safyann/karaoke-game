@@ -8,6 +8,8 @@ import {
   gamePresets,
 } from '../server/models/game-themes.ts';
 import { validateGame } from '../server/models/game-library.ts';
+import { planTeamTurns } from '../server/services/team-turns.ts';
+import type { GameTheme } from '../server/models/game-themes.ts';
 
 function setup(questions = defaultTheme.questions) {
   let time = 1_000;
@@ -87,6 +89,89 @@ test('singing waits for backing playback and accepts the missing word or complet
   );
   assert.equal(players.get('first')?.score, 1);
   assert.equal(players.get('second')?.score, 1);
+});
+
+test('three teams each get a complete verse and chorus from different songs', () => {
+  const verse = {
+    kind: 'sing-missing-word',
+    songSection: 'verse',
+    songId: 'first',
+    line: 'Мы вышли на сцену.\nНад нами горят ___.',
+    answer: 'огни',
+    audioStartSeconds: 4,
+    audioEndSeconds: 30,
+  } as const;
+  const chorus = {
+    ...verse,
+    songSection: 'chorus',
+    audioStartSeconds: 35,
+    audioEndSeconds: 60,
+  } as const;
+  const questions: GameTheme['questions'] = [
+    { kind: 'emoji-song', line: '🎤 🎶', answer: 'Разминка' },
+    verse,
+    chorus,
+    { ...verse, songId: 'second' },
+    { ...chorus, songId: 'second' },
+    { ...verse, songId: 'third' },
+    { ...chorus, songId: 'third' },
+  ];
+  assert.deepEqual(planTeamTurns(questions, 3), { turns: [1, 1, 2, 3] });
+  assert.ok(planTeamTurns([verse, chorus], 3).error);
+  assert.ok(planTeamTurns([verse, chorus, verse, chorus], 2).error);
+  const players = new Map<number, Player>(
+    [1, 2, 3, 4].map((number) => [
+      number,
+      {
+        number,
+        name: String(number),
+        score: 0,
+        team: number === 4 ? 1 : number,
+      },
+    ]),
+  );
+  let time = 1_000;
+  const round = createVoiceRound(
+    new Map([...players].map(([number, player]) => [String(number), player])),
+    questions,
+    () => time,
+    30,
+    3,
+  );
+  assert.equal(round.advance('waiting', 0), true);
+  assert.equal(round.submit('1', 1, 'Разминка'), true);
+
+  for (const [index, question] of questions.slice(1).entries()) {
+    const number = index + 2;
+    const team = Math.floor(index / 2) + 1;
+    const playerId = String(team);
+    assert.equal(round.advance('revealed', number - 1), true);
+    const state = round.view(playerId);
+    assert.equal(state.activeTeam, team);
+    assert.equal(state.songSection, question.songSection);
+    assert.equal(state.roundEnd, question.songSection === 'chorus');
+    assert.equal(round.startAudio(number), true);
+    assert.equal(round.submit(String((team % 3) + 1), number, 'огни'), false);
+    assert.equal(round.submit(playerId, number, 'Над нами горят огни'), true);
+    assert.equal(round.view(playerId).phase, 'answering');
+    assert.equal(round.submit('4', number, 'огни'), false);
+    assert.ok(
+      question.audioEndSeconds !== undefined &&
+        question.audioStartSeconds !== undefined,
+    );
+    time += (question.audioEndSeconds - question.audioStartSeconds) * 1000;
+    assert.equal(round.view(playerId).phase, 'revealed');
+    if (team === 1) {
+      const teammate = round.view('4');
+      assert.equal(teammate.phase, 'revealed');
+      assert.equal(teammate.points, 1);
+      assert.equal(round.submit('4', number, 'огни'), false);
+    }
+  }
+  assert.deepEqual(
+    [...players.values()].map(({ score }) => score),
+    [4, 2, 2, 0],
+  );
 });
 
 test('intro clips advance in order and lock points at the moment of submission', () => {

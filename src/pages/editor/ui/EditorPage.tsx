@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { splitWordParts } from '../../../../shared/game/word-parts';
 import { loadGameCatalog } from '../../../entities/game';
 import type { GameDraft, GamePreset, SavedGame } from '../../../entities/game';
 import { loadSongs } from '../../../entities/song';
@@ -55,6 +56,30 @@ export function EditorPage() {
     setMessage(`«${game.title}» сохранена и доступна в комнате.`);
   }
 
+  function prepareSingingRound(game: SavedGame) {
+    setMessage('');
+    setSelection({
+      key: crypto.randomUUID(),
+      draft: {
+        title: `Пропуски — ${game.title}`.slice(0, 120),
+        category: game.category,
+        durationSeconds: game.durationSeconds,
+        questions: game.questions.map((question) => ({
+          kind: 'sing-missing-word',
+          songId: question.songId,
+          songSection: question.songSection,
+          line: splitWordParts(question.line)
+            .map(({ text, wordIndex }) =>
+              wordIndex === question.wrongWordIndex ? '___' : text,
+            )
+            .join(''),
+          answer: question.answer,
+          alternatives: question.alternatives,
+        })),
+      },
+    });
+  }
+
   return (
     <div className={styles.layout}>
       <h1>Редактор игр</h1>
@@ -85,6 +110,16 @@ export function EditorPage() {
             >
               Редактировать
             </button>
+            {game.questions.every(
+              ({ kind, songSection, wrongWordIndex }) =>
+                kind === 'word-substitution' &&
+                songSection &&
+                wrongWordIndex !== undefined,
+            ) && (
+              <button type="button" onClick={() => prepareSingingRound(game)}>
+                Скопировать как пропуски
+              </button>
+            )}
           </div>
         ))}
         {presets.length > 0 && <h3>Готовые наборы</h3>}

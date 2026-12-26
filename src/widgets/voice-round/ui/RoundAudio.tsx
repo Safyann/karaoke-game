@@ -4,6 +4,8 @@ import styles from './VoiceRound.module.css';
 
 interface RoundAudioProps {
   src?: string;
+  startSeconds?: number;
+  endSeconds?: number;
   ready: boolean;
   busy: boolean;
   onPlayback: () => void;
@@ -12,6 +14,8 @@ interface RoundAudioProps {
 
 export function RoundAudio({
   src,
+  startSeconds = 0,
+  endSeconds,
   ready,
   busy,
   onPlayback,
@@ -33,6 +37,14 @@ export function RoundAudio({
     setStarting(true);
     setError('');
     try {
+      if (
+        startSeconds >= element.duration ||
+        (endSeconds !== undefined && endSeconds > element.duration + 0.1)
+      ) {
+        setError('Границы фрагмента выходят за пределы минусовки.');
+        return;
+      }
+      element.currentTime = startSeconds;
       await element.play();
       if (audio.current !== element) return;
       setPlaying(!element.ended);
@@ -54,6 +66,15 @@ export function RoundAudio({
           ref={audio}
           src={src}
           preload="metadata"
+          onTimeUpdate={(event) => {
+            if (
+              endSeconds === undefined ||
+              event.currentTarget.currentTime < endSeconds
+            )
+              return;
+            event.currentTarget.pause();
+            setPlaying(false);
+          }}
           onEnded={() => setPlaying(false)}
           onError={() =>
             setError('Аудиофайл не загрузился. Можно пропустить задание.')

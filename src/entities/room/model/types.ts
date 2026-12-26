@@ -1,9 +1,11 @@
 import type { QuestionKind } from '../../../../shared/game/question-kind';
+import type { SongSection } from '../../../../shared/game/song-section';
 
 export interface Player {
   number: number;
   name: string;
   score: number;
+  team?: number;
 }
 
 interface BaseRound {
@@ -17,6 +19,8 @@ interface BaseRound {
   roundQuestion?: number;
   roundQuestionCount?: number;
   roundEnd?: boolean;
+  songSection?: SongSection;
+  activeTeam?: number;
 }
 
 interface ActiveQuestion extends BaseRound {
@@ -51,7 +55,10 @@ export interface HostRoom {
   players: Player[];
   round: Round;
   themeId: string;
+  teamCount: number;
   audioUrl?: string;
+  audioStartSeconds?: number;
+  audioEndSeconds?: number;
 }
 
 export interface GameTheme {

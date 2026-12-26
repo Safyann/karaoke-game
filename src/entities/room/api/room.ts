@@ -65,6 +65,12 @@ export async function chooseTheme(code: string, themeId: string) {
   );
 }
 
+export async function chooseTeamCount(code: string, teamCount: number) {
+  return syncClock(
+    await request<HostRoom>(`/api/rooms/${code}/mode`, { body: { teamCount } }),
+  );
+}
+
 export async function joinRoom(code: string, name: string) {
   const key = `karaoke-player:${code}`;
   const playerId =

@@ -3,11 +3,14 @@ import type { GameTheme, QuestionKind } from '../models/game-themes.ts';
 import { isAudioQuestion, roundStarts } from '../models/game-themes.ts';
 import { introStages } from '../../shared/game/intro-stages.ts';
 import { splitWordParts, wordAt } from '../../shared/game/word-parts.ts';
+import type { SongSection } from '../../shared/game/song-section.ts';
+import { planTeamTurns } from './team-turns.ts';
 
 export interface Player {
   number: number;
   name: string;
   score: number;
+  team?: number;
 }
 
 type RoundPhase =
@@ -33,6 +36,8 @@ interface RoundPosition {
   roundQuestion: number;
   roundQuestionCount: number;
   roundEnd: boolean;
+  songSection?: SongSection;
+  activeTeam?: number;
 }
 
 interface QuestionProgress extends RoundPosition {
@@ -86,15 +91,21 @@ export function createVoiceRound(
   questions: GameTheme['questions'],
   now: () => number = Date.now,
   durationSeconds = 30,
+  teamCount = 0,
 ) {
   const id = randomUUID();
   const starts = roundStarts(questions);
+  const { turns } = planTeamTurns(questions, teamCount);
   let phase: RoundPhase = 'waiting';
   let questionIndex = -1;
   let deadline = 0;
   let introStep = 0;
   let participants = new Set<string>();
   let answers = new Map<string, Submission>();
+
+  function currentRoundNumber() {
+    return starts.filter((start) => start <= Math.max(0, questionIndex)).length;
+  }
 
   function reveal() {
     phase = 'revealed';
@@ -106,10 +117,12 @@ export function createVoiceRound(
       wrongWordIndex,
     } = questions[questionIndex];
     const accepted = [answer, ...alternatives].map(normalize);
+    const gapLine =
+      line.split(/\r?\n/u).find((text) => text.includes('___')) ?? line;
     const sungLines =
       kind === 'sing-missing-word'
         ? [answer, ...alternatives].map((word) =>
-            normalizeSungLine(line.replace('___', () => word)),
+            normalizeSungLine(gapLine.replace('___', () => word)),
           )
         : [];
     for (const [playerId, submission] of answers) {
@@ -144,8 +157,18 @@ export function createVoiceRound(
   }
 
   function openAnswers() {
-    participants = new Set(players.keys());
-    deadline = now() + durationSeconds * 1000;
+    const team = turns[currentRoundNumber() - 1];
+    participants = new Set(
+      [...players]
+        .filter(([, player]) => !team || player.team === team)
+        .map(([id]) => id),
+    );
+    const { audioStartSeconds, audioEndSeconds } = questions[questionIndex];
+    const seconds =
+      audioEndSeconds !== undefined && audioStartSeconds !== undefined
+        ? audioEndSeconds - audioStartSeconds
+        : durationSeconds;
+    deadline = now() + seconds * 1000;
     phase = 'answering';
   }
 
@@ -216,6 +239,7 @@ export function createVoiceRound(
         return false;
       if (answers.has(playerId)) return true;
       if (phase !== 'answering') return false;
+      if (teamCount && answers.size) return false;
       if (
         questions[questionIndex].kind === 'word-substitution' &&
         !wordAt(questions[questionIndex].line, selectedWord)
@@ -229,7 +253,11 @@ export function createVoiceRound(
             ? 2
             : 1;
       answers.set(playerId, { text, award, selectedWord });
-      if (answers.size === participants.size) reveal();
+      if (
+        (teamCount || answers.size === participants.size) &&
+        questions[questionIndex].audioEndSeconds === undefined
+      )
+        reveal();
       return true;
     },
 
@@ -237,9 +265,8 @@ export function createVoiceRound(
       const time = now();
       refreshDeadline(time);
       const activeQuestion = questions[Math.max(questionIndex, 0)];
-      const roundNumber = starts.filter(
-        (start) => start <= Math.max(0, questionIndex),
-      ).length;
+      const roundNumber = currentRoundNumber();
+      const activeTeam = turns[roundNumber - 1];
       const start = starts[roundNumber - 1];
       const end = starts[roundNumber] ?? questions.length;
       const state = {
@@ -252,13 +279,24 @@ export function createVoiceRound(
         roundQuestion: questionIndex < 0 ? 0 : questionIndex - start + 1,
         roundQuestionCount: end - start,
         roundEnd: questionIndex + 1 === end,
+        ...(activeTeam && { activeTeam }),
+        ...(activeQuestion.songSection && {
+          songSection: activeQuestion.songSection,
+        }),
         ...(activeQuestion.kind === 'intro-song' && { introStep }),
       };
       if (phase === 'waiting' || phase === 'finished')
         return { ...state, phase };
       if (phase === 'audio-ready')
         return { ...state, phase, line: activeQuestion.line };
-      const submission = playerId ? answers.get(playerId) : undefined;
+      let submission = playerId ? answers.get(playerId) : undefined;
+      if (
+        activeTeam &&
+        playerId &&
+        players.get(playerId)?.team === activeTeam
+      ) {
+        submission = answers.values().next().value;
+      }
       const progress = {
         ...state,
         line: activeQuestion.line,
@@ -267,7 +305,9 @@ export function createVoiceRound(
         eligible: playerId !== undefined && participants.has(playerId),
         submitted: Boolean(submission),
         answeredCount: answers.size,
-        participantCount: participants.size,
+        participantCount: activeTeam
+          ? Math.min(1, participants.size)
+          : participants.size,
         hasHint:
           activeQuestion.kind === 'emoji-song' && Boolean(activeQuestion.hint),
       };

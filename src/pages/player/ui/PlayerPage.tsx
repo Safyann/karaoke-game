@@ -28,6 +28,13 @@ function JoinedPlayer({
     null,
     read,
   );
+  const team = snapshot?.player.team;
+  const score = team
+    ? (snapshot?.players ?? []).reduce(
+        (total, player) => total + (player.team === team ? player.score : 0),
+        0,
+      )
+    : (snapshot?.player.score ?? 0);
   return (
     <>
       <h1>Ты в игре!</h1>
@@ -35,11 +42,13 @@ function JoinedPlayer({
         Твоё имя на общем экране — <strong>{session.name}</strong>.
       </p>
       {snapshot && <p>{snapshot.themeTitle}</p>}
+      {team && <p>Твоя команда: {team}</p>}
       {snapshot && (
         <>
           <PlayerVoiceRound
             round={snapshot.round}
-            score={snapshot.player.score}
+            score={score}
+            team={team}
             busy={busy}
             onAnswer={(answer, selectedWord) => {
               void mutate(() =>

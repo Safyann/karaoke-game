@@ -3,11 +3,13 @@ import { isAudioQuestion } from './game-themes.ts';
 import type { GameTheme } from './game-themes.ts';
 import { createVoiceRound } from '../services/voice-round.ts';
 import type { Player } from '../services/voice-round.ts';
+import { teamForPosition } from '../../shared/game/teams.ts';
 
 export interface Room {
   code: string;
   players: Map<string, Player>;
   theme: GameTheme;
+  teamCount: number;
   round: ReturnType<typeof createVoiceRound>;
 }
 
@@ -22,6 +24,7 @@ export function createRoomState() {
         code: String(randomInt(100000, 1000000)),
         players,
         theme,
+        teamCount: 0,
         round: createVoiceRound(
           players,
           theme.questions,
@@ -57,8 +60,11 @@ export function roomView(room: Room) {
   return {
     code: room.code,
     players: [...room.players.values()],
+    teamCount: room.teamCount,
     round,
     audioUrl,
+    audioStartSeconds: audioUrl ? question?.audioStartSeconds : undefined,
+    audioEndSeconds: audioUrl ? question?.audioEndSeconds : undefined,
     themeId: room.theme.id,
   };
 }
@@ -81,5 +87,15 @@ export function setRoomTheme(room: Room, theme: GameTheme) {
     theme.questions,
     Date.now,
     theme.durationSeconds,
+    room.teamCount,
   );
+}
+
+export function setRoomTeamCount(room: Room, teamCount: number) {
+  room.teamCount = teamCount;
+  for (const player of room.players.values()) {
+    if (teamCount) player.team = teamForPosition(player.number, teamCount);
+    else delete player.team;
+  }
+  setRoomTheme(room, room.theme);
 }
