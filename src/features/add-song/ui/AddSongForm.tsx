@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import type { ChangeEvent, FormEvent } from 'react';
-import { saveSong } from '../../../entities/song';
+import { newYearPlaylist, saveSong } from '../../../entities/song';
 import type { Song } from '../../../entities/song';
 import { Button, Field } from '../../../shared/ui';
 import styles from './AddSongForm.module.css';
@@ -8,9 +8,22 @@ import styles from './AddSongForm.module.css';
 const audioFormats = '.mp3,.wav,.m4a,.aac,.ogg,.opus,.flac,.webm';
 
 export function AddSongForm({ onSaved }: { onSaved: (song: Song) => void }) {
+  const [trackId, setTrackId] = useState('');
+  const [title, setTitle] = useState('');
+  const [artist, setArtist] = useState('');
   const [lyrics, setLyrics] = useState('');
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
+
+  function chooseTrack(event: ChangeEvent<HTMLSelectElement>) {
+    const track = newYearPlaylist.find(
+      ({ id }) => id === event.currentTarget.value,
+    );
+    setTrackId(track?.id ?? '');
+    if (!track) return;
+    setTitle(track.title);
+    setArtist(track.artist);
+  }
 
   async function importLyrics(event: ChangeEvent<HTMLInputElement>) {
     const file = event.currentTarget.files?.[0];
@@ -42,6 +55,9 @@ export function AddSongForm({ onSaved }: { onSaved: (song: Song) => void }) {
     try {
       const song = await saveSong(data);
       form.reset();
+      setTrackId('');
+      setTitle('');
+      setArtist('');
       setLyrics('');
       setMessage(`«${song.title}» добавлена.`);
       onSaved(song);
@@ -56,11 +72,33 @@ export function AddSongForm({ onSaved }: { onSaved: (song: Song) => void }) {
     <form className={styles.form} onSubmit={(event) => void submit(event)}>
       <h2>Добавить песню</h2>
       <fieldset disabled={busy}>
+        <label className={styles.playlist} htmlFor="song-playlist">
+          Новогодний плейлист Яндекс Музыки
+          <select id="song-playlist" value={trackId} onChange={chooseTrack}>
+            <option value="">Выбрать песню из подборки</option>
+            {newYearPlaylist.map(({ id, title, artist }) => (
+              <option key={id} value={id}>
+                {[title, artist].filter(Boolean).join(' — ')}
+              </option>
+            ))}
+          </select>
+        </label>
+        {trackId && (
+          <a
+            href={`https://music.yandex.ru/track/${trackId}`}
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            Открыть трек в Яндекс Музыке
+          </a>
+        )}
         <Field
           id="song-title"
           label="Название песни"
           name="title"
           maxLength={120}
+          value={title}
+          onChange={(event) => setTitle(event.currentTarget.value)}
           required
         />
         <Field
@@ -68,6 +106,8 @@ export function AddSongForm({ onSaved }: { onSaved: (song: Song) => void }) {
           label="Исполнитель"
           name="artist"
           maxLength={120}
+          value={artist}
+          onChange={(event) => setArtist(event.currentTarget.value)}
         />
         <Field
           id="song-track"

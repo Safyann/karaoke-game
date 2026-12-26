@@ -55,7 +55,7 @@ flowchart LR
 | [src/widgets/voice-round](src/widgets/voice-round)     | Синхронный показ задания на обоих экранах и управление воспроизведением минусовки у ведущего.         |
 | [src/widgets/room-roster](src/widgets/room-roster)     | Общий компонент списка игроков, текущих баллов и итоговой таблицы на мониторе и телефонах.            |
 | [src/features/voice-answer](src/features/voice-answer) | Кнопка распознавания речи, диктовка с клавиатуры и подтверждение ответа.                              |
-| [src/features/add-song](src/features/add-song)         | Форма загрузки трека, отрывков, минусовки и текста.                                                   |
+| [src/features/add-song](src/features/add-song)         | Выбор песни из новогодней подборки, загрузка трека, отрывков, минусовки и текста.                     |
 | [src/features/edit-game](src/features/edit-game)       | Форма темы, таймера, вопросов, ответов и источников из фонотеки.                                      |
 | [src/entities/room](src/entities/room)                 | Контракты комнаты и игрока, API, синхронизация состояния и восстановление сессии вкладки.             |
 | [src/entities/song](src/entities/song)                 | Контракт карточки песни, запросы к фонотеке и адреса аудиофайлов.                                     |
