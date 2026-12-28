@@ -14,6 +14,7 @@ import {
   areWordSearchNeighbors,
   wordSearchTitle,
 } from '../shared/game/word-search.ts';
+import { splitWordParts } from '../shared/game/word-parts.ts';
 import type { GameTheme } from '../server/models/game-themes.ts';
 
 function setup(questions = defaultTheme.questions) {
@@ -627,7 +628,7 @@ test('a judged answer belongs to the whole team in a team turn', () => {
   assert.equal(players.get('second')?.score, 0);
 });
 
-test('ready scenarios contain 5, 6 and 7 rounds and can be copied into the editor', async () => {
+test('ready scenarios last 30, 45 and 60 minutes with 3 teams and 5 tasks per round', async () => {
   const readyGames = gamePresets.filter(({ ready }) => ready);
   assert.deepEqual(
     describePresets(readyGames).map(
@@ -635,12 +636,13 @@ test('ready scenarios contain 5, 6 and 7 rounds and can be copied into the edito
         roundCount,
         questionCount,
         durationSeconds,
+        (questionCount * durationSeconds) / 60,
       ],
     ),
     [
-      [5, 15, 30],
-      [6, 18, 30],
-      [7, 21, 30],
+      [6, 30, 60, 30],
+      [6, 30, 90, 45],
+      [6, 30, 120, 60],
     ],
   );
   // Задания не повторяются: у сценариев нет общей пары «строка + ответ», и внутри
@@ -649,7 +651,8 @@ test('ready scenarios contain 5, 6 and 7 rounds and can be copied into the edito
     game.questions.map(({ line, answer }) => `${line}·${answer}`),
   );
   for (const game of readyGames) {
-    const kinds = roundStarts(game.questions).map(
+    const starts = roundStarts(game.questions);
+    const kinds = starts.map(
       (start) => game.questions[start].kind ?? 'missing-word',
     );
     assert.equal(
@@ -657,6 +660,28 @@ test('ready scenarios contain 5, 6 and 7 rounds and can be copied into the edito
       kinds.length,
       `тип раунда повторяется в «${game.title}»`,
     );
+    assert.ok(
+      starts.every(
+        (start, index) =>
+          (starts[index + 1] ?? game.questions.length) - start === 5,
+      ),
+      `в каждом раунде «${game.title}» должно быть 5 заданий`,
+    );
+    assert.deepEqual(planTeamTurns(game.questions, 3), {
+      turns: [1, 2, 3, 1, 2, 3],
+    });
+    for (const kind of ['missing-word', 'word-substitution']) {
+      const round = game.questions.filter((question) => question.kind === kind);
+      for (const [index, { line }] of round.entries()) {
+        const words = splitWordParts(line).map(({ text }) => text);
+        for (const { answer } of round.slice(index)) {
+          assert.ok(
+            !words.includes(answer),
+            `задание ${index + 1} в «${game.title}» подсказывает «${answer}»`,
+          );
+        }
+      }
+    }
   }
   for (const [index, set] of keys.entries()) {
     assert.equal(
@@ -695,7 +720,7 @@ test('ready scenarios contain 5, 6 and 7 rounds and can be copied into the edito
       }
       phase = 'revealed';
     }
-    assert.equal(rounds.size, draft.questions.length / 3);
+    assert.equal(rounds.size, 6);
     assert.equal(round.advance('revealed', draft.questions.length), true);
     assert.equal(round.view().phase, 'finished');
   }

@@ -15,7 +15,7 @@ process.env.KARAOKE_GAMES_DIR = temporaryGames;
 process.env.KARAOKE_GAME_IMAGES_DIR = join(temporaryGames, 'images');
 process.env.KARAOKE_LIBRARY_DIR = join(temporaryGames, 'library');
 const { createRequestHandler } = await import('../server/app.ts');
-const { saveGame, validateGame } =
+const { loadPresets, saveGame, validateGame } =
   await import('../server/models/game-library.ts');
 const { saveSong } = await import('../server/models/song-library.ts');
 after(() => rm(temporaryGames, { recursive: true, force: true }));
@@ -276,6 +276,28 @@ test('public host configuration requires an HTTPS origin and a password together
         }),
       /KARAOKE_PUBLIC_ORIGIN/,
     );
+  }
+});
+
+test('the intro finale replaces the last round only when the library fills it', async (context) => {
+  const library = join(temporaryGames, 'library');
+  const clear = () => rm(library, { recursive: true, force: true });
+  await clear();
+  context.after(clear);
+  for (let count = 1; count <= 5; count += 1) {
+    const form = new FormData();
+    form.set('title', `Вступление ${count}`);
+    form.set('track', new File([new Uint8Array(48)], 'fixture.wav'));
+    await saveSong(form);
+    const ready = (await loadPresets()).filter((preset) => preset.ready);
+    assert.equal(ready.length, 3);
+    for (const { questions } of ready) {
+      assert.equal(questions.length, 30);
+      assert.equal(
+        questions.filter(({ kind }) => kind === 'intro-song').length,
+        count === 5 ? 5 : 0,
+      );
+    }
   }
 });
 

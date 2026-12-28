@@ -65,8 +65,11 @@ export function HostPage() {
               <li key={preset.id}>
                 <h3>{preset.title}</h3>
                 <p>
-                  {preset.roundCount} раундов · {preset.questionCount} заданий ·{' '}
-                  {preset.durationSeconds} с на ответ
+                  {Math.round(
+                    (preset.questionCount * preset.durationSeconds) / 60,
+                  )}{' '}
+                  мин · {preset.roundCount} раундов · {preset.questionCount}{' '}
+                  заданий · {preset.durationSeconds} с на ответ
                 </p>
                 <Button
                   onClick={() => void create(preset.id)}

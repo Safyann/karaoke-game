@@ -1123,7 +1123,7 @@ export async function loadPresets(): Promise<readonly GameTheme[]> {
       return game;
     }
     const finaleStart = roundStarts(game.questions).at(-1);
-    if (!finaleStart) {
+    if (!finaleStart || audio.length < game.questions.length - finaleStart) {
       return game;
     }
     const [firstQuestion, ...remainingQuestions] = game.questions;
@@ -1132,7 +1132,7 @@ export async function loadPresets(): Promise<readonly GameTheme[]> {
       questions: [
         firstQuestion,
         ...remainingQuestions.slice(0, finaleStart - 1),
-        ...audio.slice(0, 3),
+        ...audio.slice(0, game.questions.length - finaleStart),
       ],
     };
   });
