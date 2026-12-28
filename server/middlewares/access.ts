@@ -56,8 +56,7 @@ function sessionId(request: Request) {
 export function createHostAccess(publicHost?: PublicHost) {
   const sessions = new Map<string, number>();
   const expectedPassword = publicHost && passwordDigest(publicHost.password);
-  let failedAttempts = 0;
-  let resetAttemptsAt = 0;
+  const failures = new Map<string, { count: number; resetAt: number }>();
 
   function isHost(request: Request) {
     if (publicHost) {
@@ -106,14 +105,20 @@ export function createHostAccess(publicHost?: PublicHost) {
     }
 
     const now = Date.now();
-    if (now >= resetAttemptsAt) {
-      failedAttempts = 0;
-      resetAttemptsAt = now + attemptWindow;
+    for (const [ip, { resetAt }] of failures) {
+      if (now >= resetAt) {
+        failures.delete(ip);
+      }
     }
-    if (failedAttempts >= maxFailedAttempts) {
+    const ip = request.ip ?? '';
+    const attempts = failures.get(ip) ?? {
+      count: 0,
+      resetAt: now + attemptWindow,
+    };
+    if (attempts.count >= maxFailedAttempts) {
       response.setHeader(
         'Retry-After',
-        Math.ceil((resetAttemptsAt - now) / 1000),
+        Math.ceil((attempts.resetAt - now) / 1000),
       );
       return json(response, 429, {
         error: 'Слишком много попыток. Попробуйте через минуту.',
@@ -123,11 +128,12 @@ export function createHostAccess(publicHost?: PublicHost) {
       typeof data.password !== 'string' ||
       !timingSafeEqual(passwordDigest(data.password), expectedPassword)
     ) {
-      failedAttempts++;
+      attempts.count++;
+      failures.set(ip, attempts);
       return json(response, 401, { error: 'Неверный пароль ведущего.' });
     }
 
-    failedAttempts = 0;
+    failures.delete(ip);
     for (const [id, expiresAt] of sessions) {
       if (expiresAt <= now) {
         sessions.delete(id);

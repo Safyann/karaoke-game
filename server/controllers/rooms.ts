@@ -25,6 +25,7 @@ import { json, readJson } from '../helpers/http.ts';
 import type { HostAccess } from '../middlewares/access.ts';
 import {
   playerView,
+  removePlayer,
   roomView,
   setRoomTeamCount,
   setRoomTheme,
@@ -69,7 +70,11 @@ export async function joinRoom(
   if (room.players.size >= maxRoomPlayers) {
     return json(response, 409, { error: 'Комната заполнена.' });
   }
-  const number = room.players.size + 1;
+  const taken = new Set([...room.players.values()].map(({ number }) => number));
+  let number = 1;
+  while (taken.has(number)) {
+    number += 1;
+  }
   const player = {
     number,
     name,
@@ -132,6 +137,14 @@ export function createRoomController(
     return json(response, 200, roomView(room));
   }
 
+  function closeRoom(request: Request, response: Response) {
+    if (request.headers['content-type'] !== 'application/json') {
+      return roomNotFound(response);
+    }
+    roomState.close();
+    return json(response, 200, { ok: true });
+  }
+
   function getRoom(request: Request, response: Response, currentRoom: Room) {
     const playerId = request.get('x-player-id');
     const player = playerId ? currentRoom.players.get(playerId) : undefined;
@@ -175,7 +188,7 @@ export function createRoomController(
     return response.end(image);
   }
 
-  return { getHost, openRoom, getRoom, getQr };
+  return { getHost, openRoom, closeRoom, getRoom, getQr };
 }
 
 export function roomNotFound(response: Response) {
@@ -190,6 +203,7 @@ type RoundAction =
   | 'volume'
   | 'theme'
   | 'mode'
+  | 'remove-player'
   | 'play-audio'
   | 'skip-audio'
   | 'score-performance'
@@ -251,6 +265,15 @@ export function roundAction(action: RoundAction, { canManage }: HostAccess) {
         setRoomTheme(currentRoom, theme);
       }
       return json(response, 200, roomView(currentRoom));
+    }
+    if (action === 'remove-player') {
+      const error =
+        typeof data.number === 'number'
+          ? removePlayer(currentRoom, data.number)
+          : 'Игрок не найден.';
+      return error
+        ? json(response, 409, { error })
+        : json(response, 200, roomView(currentRoom));
     }
     if (data.roundId !== currentRoom.round.id) {
       return json(response, 409, { error: 'Игра уже изменилась.' });
@@ -325,13 +348,13 @@ export function roundAction(action: RoundAction, { canManage }: HostAccess) {
     if (action === 'judge') {
       const { answerFor, counted } = data;
       if (
-        typeof answerFor !== 'string' ||
+        typeof answerFor !== 'number' ||
         typeof data.question !== 'number' ||
         typeof counted !== 'boolean' ||
         !currentRoom.round.judgeAnswer(answerFor, data.question, counted)
       ) {
         return json(response, 409, {
-          error: 'Ответ уже решён или его нет.',
+          error: 'Этот ответ недоступен для оценки.',
         });
       }
       return json(response, 200, roomView(currentRoom));

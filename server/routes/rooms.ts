@@ -18,7 +18,7 @@ export function createRoomRoutes(
 ) {
   const routes = Router({ caseSensitive: true, strict: true });
   const { isHost, requireHost } = access;
-  const { getHost, openRoom, getRoom, getQr } = createRoomController(
+  const { getHost, openRoom, closeRoom, getRoom, getQr } = createRoomController(
     roomState,
     network,
     access,
@@ -72,6 +72,15 @@ export function createRoomRoutes(
   routes.post(
     /^\/api\/rooms\/(\d{6})\/mode$/,
     withRoom(roundAction('mode', access)),
+  );
+  routes.post(
+    /^\/api\/rooms\/(\d{6})\/remove-player$/,
+    withRoom(roundAction('remove-player', access)),
+  );
+  routes.post(
+    /^\/api\/rooms\/(\d{6})\/close$/,
+    requireHost('Действие недоступно.'),
+    withRoom(closeRoom),
   );
   routes.post(
     /^\/api\/rooms\/(\d{6})\/play-audio$/,

@@ -7,9 +7,17 @@ interface RoomRosterProps {
   players: Player[];
   phase: Round['phase'];
   roundEnd?: boolean;
+  busy?: boolean;
+  onRemove?: (number: number, name: string) => void;
 }
 
-export function RoomRoster({ players, phase, roundEnd }: RoomRosterProps) {
+export function RoomRoster({
+  players,
+  phase,
+  roundEnd,
+  busy,
+  onRemove,
+}: RoomRosterProps) {
   const finished = phase === 'finished';
   const showScores = phase !== 'waiting';
   const intermission = phase === 'revealed' && roundEnd;
@@ -84,6 +92,17 @@ export function RoomRoster({ players, phase, roundEnd }: RoomRosterProps) {
                 >
                   {score}
                 </span>
+              )}
+              {onRemove && (
+                <button
+                  className={styles.remove}
+                  type="button"
+                  disabled={busy}
+                  aria-label={`Удалить игрока «${name}»`}
+                  onClick={() => onRemove(number, name)}
+                >
+                  Удалить
+                </button>
               )}
             </li>
           ))}

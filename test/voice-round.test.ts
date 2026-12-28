@@ -528,76 +528,107 @@ test('odd-line questions preserve the verse order and only score the extra line'
   assert.equal(players.get('second')?.score, 0);
 });
 
-test('the host can credit a mistyped answer or reject a near miss', () => {
-  const game = {
-    title: 'Ручная оценка',
-    category: 'Тест',
-    durationSeconds: 30,
-    questions: [
-      { kind: 'emoji-song', line: '5️⃣ ⏱️', answer: 'Пять минут' },
-      {
-        kind: 'song-common',
-        line: 'Что объединяет «Пять минут» и «Три белых коня»?',
-        answer: 'Обе — новогодние',
-        choices: ['Обе — новогодние', 'Обе — детские', 'Обе — лирические'],
-      },
-    ],
-  } as const;
-  const { round, players } = setup(game.questions);
+test('the host sees every typed answer and can credit or reject each one', () => {
+  const { round, players } = setup([
+    { kind: 'emoji-song', line: '5️⃣ ⏱️', answer: 'Пять минут' },
+    {
+      kind: 'song-common',
+      line: 'Что объединяет «Пять минут» и «Три белых коня»?',
+      answer: 'Обе — новогодние',
+      choices: ['Обе — новогодние', 'Обе — детские', 'Обе — лирические'],
+    },
+  ]);
+  const hostAnswers = () => {
+    const view = round.view();
+    return view.phase === 'revealed' ? view.answers : undefined;
+  };
   assert.equal(round.advance('waiting', 0), true);
   assert.equal(round.submit('first', 1, 'Пять минит'), true);
   assert.equal(round.submit('second', 1, 'Пять минут'), true);
-  const missed = round.view('first');
-  assert.equal(missed.phase, 'revealed');
-  if (missed.phase !== 'revealed') {
-    assert.fail('Ожидали revealed');
-  }
-  // Свой ответ с опечаткой — «мимо», но ведущий его видит и может засчитать.
-  assert.equal(missed.correct, false);
-  assert.equal(missed.canJudge, true);
-  assert.equal(missed.maxPoints, 2);
-  // Решения ещё нет: «Отклонить»/«Засчитать» пока не нажимали. Ведущий видит, чей
-  // ответ пересматривает.
-  assert.equal(missed.judged, undefined);
-  assert.equal(missed.answerFor, 'first');
-  // У ведущего (снимок без id) — тот же ответ, ему нужен answerFor для «Засчитать».
-  const hostView = round.view();
-  assert.equal(hostView.phase, 'revealed');
-  if (hostView.phase === 'revealed') {
-    assert.equal(hostView.canJudge, true);
-    assert.equal(hostView.answerFor, 'first');
-  }
-  // Опечатка, но ответ верный: «Засчитать» даёт полный балл задания.
-  assert.equal(round.judgeAnswer('first', 1, true), true);
-  const credited = round.view('first');
-  assert.equal(credited.phase === 'revealed' && credited.points, 2);
-  assert.equal(credited.phase === 'revealed' && credited.judged, true);
-  assert.equal(players.get('first')?.score, 2);
-  // Повторное решение не меняет счёт: «Засчитать» снова даёт цену задания, не складывает.
-  assert.equal(round.judgeAnswer('first', 1, true), true);
-  const again = round.view('first');
-  assert.equal(again.phase === 'revealed' && again.points, 2);
-  assert.equal(players.get('first')?.score, 2);
-  // Похожий, но неверный ответ: «Отклонить» убирает баллы.
-  assert.equal(round.judgeAnswer('first', 1, false), true);
-  const rejected = round.view('first');
-  assert.equal(rejected.phase === 'revealed' && rejected.points, 0);
-  assert.equal(rejected.phase === 'revealed' && rejected.judged, false);
-  assert.equal(players.get('first')?.score, 0);
-  // Другой вопрос — уже нельзя.
-  assert.equal(round.judgeAnswer('first', 2, true), false);
+  assert.deepEqual(hostAnswers(), [
+    {
+      number: 1,
+      name: 'Лена',
+      text: 'Пять минит',
+      points: 0,
+      maxPoints: 2,
+      judged: undefined,
+    },
+    {
+      number: 2,
+      name: 'Саша',
+      text: 'Пять минут',
+      points: 2,
+      maxPoints: 2,
+      judged: undefined,
+    },
+  ]);
+  const own = round.view('first');
+  assert.equal(own.phase === 'revealed' && own.answers, undefined);
 
-  // Выбор из вариантов стоит один балл.
+  // Повторное решение не удваивает счёт.
+  assert.equal(round.judgeAnswer(1, 1, true), true);
+  assert.equal(round.judgeAnswer(1, 1, true), true);
+  assert.equal(players.get('first')?.score, 2);
+  assert.equal(round.judgeAnswer(2, 1, false), true);
+  assert.equal(players.get('second')?.score, 0);
+  const credited = round.view('first');
+  assert.equal(credited.phase === 'revealed' && credited.judged, true);
+  assert.equal(round.judgeAnswer(1, 2, true), false);
+  assert.equal(round.judgeAnswer(3, 1, true), false);
+
+  // Выбор из вариантов ведущий не пересматривает.
   assert.equal(round.advance('revealed', 1), true);
   assert.equal(round.submit('first', 2, 'Обе — детские'), true);
   assert.equal(round.submit('second', 2, 'Обе — новогодние'), true);
-  const picked = round.view('first');
-  assert.equal(picked.phase === 'revealed' && picked.canJudge, true);
-  assert.equal(picked.phase === 'revealed' && picked.maxPoints, 1);
-  assert.equal(round.judgeAnswer('first', 2, true), true);
-  const chosen = round.view('first');
-  assert.equal(chosen.phase === 'revealed' && chosen.points, 1);
-  assert.equal(players.get('first')?.score, 1);
+  assert.equal(hostAnswers(), undefined);
+  assert.equal(round.judgeAnswer(1, 2, true), false);
+});
+
+test('crediting a word substitution gives both points', () => {
+  const { round, players } = setup([
+    {
+      kind: 'word-substitution',
+      line: 'Три чёрных коня',
+      wrongWordIndex: 1,
+      answer: 'белых',
+    },
+  ]);
+  assert.equal(round.advance('waiting', 0), true);
+  assert.equal(round.submit('first', 1, 'белых', 1), true);
+  assert.equal(round.submit('second', 1, 'белы', 1), true);
+  const view = round.view();
+  assert.equal(
+    view.phase === 'revealed' && view.answers?.[1].text,
+    'чёрных → белы',
+  );
+  assert.equal(round.judgeAnswer(1, 1, true), true);
+  assert.equal(round.judgeAnswer(2, 1, true), true);
+  assert.equal(players.get('first')?.score, 2);
+  assert.equal(players.get('second')?.score, 2);
+});
+
+test('punctuation, apostrophes and a note in brackets do not spoil a correct title', () => {
+  for (const [answer, text, score] of [
+    ['Ой, мороз, мороз', 'ой мороз мороз', 1],
+    [
+      "Rockin' Around the Christmas Tree",
+      'Rockin’ around the Christmas tree',
+      1,
+    ],
+    ['Зима-холода', 'Зима холода', 1],
+    ['Песенка о медведях (Remastered)', 'Песенка о медведях', 1],
+    ['Песенка о медведях (Remastered)', 'Песенка о зайцах', 0],
+    ['(Remix)', '!!!', 0],
+  ] as const) {
+    const { round, players } = setup([
+      { kind: 'missing-word', line: '___', answer },
+    ]);
+    assert.equal(round.advance('waiting', 0), true);
+    assert.equal(round.submit('first', 1, text), true);
+    assert.equal(round.submit('second', 1, 'мимо'), true);
+    assert.equal(players.get('first')?.score, score, text);
+  }
 });
 
 test('a judged answer belongs to the whole team in a team turn', () => {
@@ -615,15 +646,12 @@ test('a judged answer belongs to the whole team in a team turn', () => {
   );
   assert.equal(round.advance('waiting', 0), true);
   assert.equal(round.submit('first', 1, 'Письмо Санта'), true);
-  const team = round.view('second');
-  assert.equal(team.phase, 'revealed');
-  assert.equal(team.phase === 'revealed' && team.canJudge, true);
-  // В командном ходе виден ответ команды, даже когда написал его напарник.
-  assert.equal(round.judgeAnswer('second', 1, true), true);
-  const fromTeammate = round.view('first');
-  const fromAuthor = round.view('second');
-  assert.equal(fromTeammate.phase === 'revealed' && fromTeammate.points, 2);
-  assert.equal(fromAuthor.phase === 'revealed' && fromAuthor.points, 2);
+  assert.equal(round.judgeAnswer(1, 1, true), true);
+  for (const id of ['first', 'second']) {
+    const view = round.view(id);
+    assert.equal(view.phase === 'revealed' && view.points, 2);
+    assert.equal(view.phase === 'revealed' && view.judged, true);
+  }
   assert.equal(players.get('first')?.score, 2);
   assert.equal(players.get('second')?.score, 0);
 });

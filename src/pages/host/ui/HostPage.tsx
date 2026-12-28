@@ -36,7 +36,13 @@ export function HostPage() {
   }
 
   if (settings?.room) {
-    return <Lobby initialRoom={settings.room} settings={settings} />;
+    return (
+      <Lobby
+        initialRoom={settings.room}
+        settings={settings}
+        onClosed={() => setSettings({ ...settings, room: null })}
+      />
+    );
   }
   return (
     <section className={styles.home}>

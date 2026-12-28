@@ -5,9 +5,11 @@ import {
   advanceRound,
   chooseTeamCount,
   chooseTheme,
+  closeRoom,
   controlRoundAudio,
   judgeAnswer,
   readHostRoom,
+  removePlayer,
   scorePerformance,
   reviewBlitz,
   useRoomSync,
@@ -23,9 +25,11 @@ import { ThemePicker } from './ThemePicker';
 export function Lobby({
   initialRoom,
   settings,
+  onClosed,
 }: {
   initialRoom: HostRoom;
   settings: HostSettings;
+  onClosed: () => void;
 }) {
   const { code } = initialRoom;
   const read = useCallback(
@@ -42,6 +46,21 @@ export function Lobby({
   };
   const selectTheme = (id: string) => {
     void mutate(() => chooseTheme(code, id));
+  };
+  const close = () => {
+    if (!window.confirm('Закрыть комнату? Игроки выйдут, счёт пропадёт.')) {
+      return;
+    }
+    void mutate(async () => {
+      await closeRoom(code);
+      onClosed();
+      return room;
+    });
+  };
+  const remove = (number: number, name: string) => {
+    if (window.confirm(`Удалить игрока «${name}»?`)) {
+      void mutate(() => removePlayer(code, number));
+    }
   };
   const theme = settings.themes.find(({ id }) => id === room.themeId);
   const isRelay = room.round.kind === 'karaoke-relay';
@@ -151,7 +170,6 @@ export function Lobby({
             audioStartSeconds={room.audioStartSeconds}
             audioEndSeconds={room.audioEndSeconds}
             themeTitle={theme?.title}
-            players={room.players}
             busy={busy}
             onAdvance={advance}
             onBlitzReview={(responseId, accepted) =>
@@ -162,17 +180,8 @@ export function Lobby({
             onScorePerformance={(awarded) =>
               void mutate(() => scorePerformance(code, room.round, awarded))
             }
-            onJudge={(counted) =>
-              void mutate(() =>
-                judgeAnswer(
-                  code,
-                  room.round,
-                  room.round.phase === 'revealed'
-                    ? (room.round.answerFor ?? '')
-                    : '',
-                  counted,
-                ),
-              )
+            onJudge={(number, counted) =>
+              void mutate(() => judgeAnswer(code, room.round, number, counted))
             }
             onPlayback={(step) =>
               void mutate(() =>
@@ -203,6 +212,8 @@ export function Lobby({
             players={room.players}
             phase={room.round.phase}
             roundEnd={room.round.roundEnd}
+            busy={busy}
+            onRemove={remove}
           />
         </div>
       )}
@@ -214,6 +225,16 @@ export function Lobby({
           </Button>
         </div>
       )}
+      <div className={styles.stage}>
+        <button
+          className={styles.closeRoom}
+          type="button"
+          disabled={busy}
+          onClick={close}
+        >
+          Закрыть комнату
+        </button>
+      </div>
       {(actionError || connectionError) && (
         <p className={styles.stage} role="status">
           {connectionError || actionError}

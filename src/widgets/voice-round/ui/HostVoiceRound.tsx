@@ -5,7 +5,7 @@ import {
   usesStagedPerformance,
 } from '../../../../shared/game/question-kind';
 import { songSectionLabels } from '../../../../shared/game/song-section';
-import type { Player, Round } from '../../../entities/room';
+import type { Round } from '../../../entities/room';
 import { VoiceVolumeTarget } from '../../../features/voice-volume';
 import { Button } from '../../../shared/ui';
 import { FinalWagerBoard } from './FinalWagerBoard';
@@ -35,13 +35,11 @@ interface HostProps {
   audioStartSeconds?: number;
   audioEndSeconds?: number;
   themeTitle?: string;
-  /** Игроки комнаты — чтобы подписать, чей ответ пересматривает ведущий. */
-  players?: Player[];
   busy: boolean;
   onAdvance: () => void;
   onScorePerformance: (awarded: boolean) => void;
   onBlitzReview: (id: number, accepted: boolean) => void;
-  onJudge: (counted: boolean) => void;
+  onJudge: (number: number, counted: boolean) => void;
   onPlayback: (step?: number) => void;
   onSkipAudio: () => void;
 }
@@ -52,7 +50,6 @@ export function HostVoiceRound({
   audioStartSeconds,
   audioEndSeconds,
   themeTitle,
-  players,
   busy,
   onAdvance,
   onScorePerformance,
@@ -341,29 +338,29 @@ export function HostVoiceRound({
               </Button>
             </div>
           )}
-          {/* Ручная оценка ответа: «Засчитать» даёт цену задания, «Отклонить» — ноль. */}
-          {round.canJudge && (
-            <div className={styles.judgeBar}>
-              <span>
-                {(() => {
-                  const author = players?.find(
-                    ({ id }) => id === round.answerFor,
-                  );
-                  return author?.name ? <strong>{author.name}: </strong> : null;
-                })()}
-                {round.judged === undefined
-                  ? `За верный ответ — ${round.maxPoints ?? 2}.`
-                  : round.judged
-                    ? 'Ответ засчитан.'
-                    : 'Ответ отклонён.'}
-              </span>
-              <Button disabled={busy} onClick={() => onJudge(true)}>
-                Засчитать
-              </Button>
-              <Button disabled={busy} onClick={() => onJudge(false)}>
-                Отклонить
-              </Button>
-            </div>
+          {round.answers?.map(
+            ({ number, name, text, points, maxPoints, judged }) => (
+              <div key={number} className={styles.judgeBar}>
+                <span>
+                  <strong>{name}:</strong> {text}. Баллы: {points} из{' '}
+                  {maxPoints}.
+                </span>
+                <Button
+                  disabled={busy || judged === true}
+                  aria-label={`Засчитать ответ игрока «${name}»`}
+                  onClick={() => onJudge(number, true)}
+                >
+                  Засчитать
+                </Button>
+                <Button
+                  disabled={busy || judged === false}
+                  aria-label={`Отклонить ответ игрока «${name}»`}
+                  onClick={() => onJudge(number, false)}
+                >
+                  Отклонить
+                </Button>
+              </div>
+            ),
           )}
           <Button
             disabled={

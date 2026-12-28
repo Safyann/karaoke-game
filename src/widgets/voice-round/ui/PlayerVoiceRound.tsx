@@ -162,6 +162,13 @@ export function PlayerVoiceRound({
       : `Найдено ${round.wordSearch.found.length} из ${round.wordSearch.total}.`;
   } else if (round.phase === 'revealed') {
     const points = round.points ?? 1;
+    // Решение ведущего важнее сверки строк.
+    const judgedOutcome =
+      round.judged === undefined
+        ? undefined
+        : round.judged
+          ? `Ведущий засчитал. +${points} ${points === 1 ? 'балл' : 'балла'}.`
+          : 'Ведущий отклонил. Без баллов.';
     const missingAnswer =
       watching || round.isPerformer ? '' : 'Ответ не отправлен.';
     if (isArtistMatch) {
@@ -170,24 +177,21 @@ export function PlayerVoiceRound({
         : missingAnswer;
     } else if (isSongPair) {
       const outcome = round.submitted
-        ? `Угадано песен: ${points} из 2.`
+        ? (judgedOutcome ?? `Угадано песен: ${points} из 2.`)
         : missingAnswer;
       result = `${outcome} Песни: ${answerLabel(round)}.`.trim();
     } else if (round.kind === 'word-substitution') {
       const outcome = round.submitted
-        ? `${round.wordFound ? 'Подмена найдена.' : 'Подмена пропущена.'} ${round.replacementCorrect ? 'Замена верна.' : 'Замена не засчитана.'} ${points ? `+${points} ${points === 1 ? 'балл' : 'балла'}.` : ''}`.trim()
+        ? (judgedOutcome ??
+          `${round.wordFound ? 'Подмена найдена.' : 'Подмена пропущена.'} ${round.replacementCorrect ? 'Замена верна.' : 'Замена не засчитана.'} ${points ? `+${points} ${points === 1 ? 'балл' : 'балла'}.` : ''}`.trim())
         : missingAnswer;
       result = `${outcome} Правильное слово: ${answerLabel(round)}.`;
     } else {
-      // Ведущий мог пересмотреть ответ: его решение важнее сверки строк.
       const outcome = round.submitted
-        ? round.canJudge && round.judged !== undefined
-          ? round.judged
-            ? `Ведущий засчитал. +${points} ${points === 1 ? 'балл' : 'балла'}.`
-            : 'Ведущий отклонил. Без баллов.'
-          : round.correct
+        ? (judgedOutcome ??
+          (round.correct
             ? `Верно! +${points} ${points === 1 ? 'балл' : 'балла'}.`
-            : 'Ответ не совпал.'
+            : 'Ответ не совпал.'))
         : missingAnswer;
       const ending = usesAnswerChoices(round.kind) ? '' : '.';
       result =

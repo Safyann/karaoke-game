@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -255,6 +255,17 @@ test('public host sessions protect controls and use the canonical origin for gue
   const blocked = await hostPost(loginPath, credentials);
   assert.equal(blocked.status, 429);
   assert.ok(Number(blocked.headers.get('retry-after')) > 0);
+  // Чужие ошибки не закрывают вход: прокси дописывает адрес клиента последним.
+  const fromOtherAddress = await fetch(origin + loginPath, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Origin: publicOrigin,
+      'X-Forwarded-For': '203.0.113.7',
+    },
+    body: JSON.stringify(credentials),
+  });
+  assert.equal(fromOtherAddress.status, 200);
 });
 
 test('public host configuration requires an HTTPS origin and a password together', () => {
@@ -284,7 +295,8 @@ test('the intro finale replaces the last round only when the library fills it', 
   const clear = () => rm(library, { recursive: true, force: true });
   await clear();
   context.after(clear);
-  for (let count = 1; count <= 5; count += 1) {
+  let finales: string[][] = [];
+  for (let count = 1; count <= 15; count += 1) {
     const form = new FormData();
     form.set('title', `Вступление ${count}`);
     form.set('track', new File([new Uint8Array(48)], 'fixture.wav'));
@@ -295,10 +307,23 @@ test('the intro finale replaces the last round only when the library fills it', 
       assert.equal(questions.length, 30);
       assert.equal(
         questions.filter(({ kind }) => kind === 'intro-song').length,
-        count === 5 ? 5 : 0,
+        count < 5 ? 0 : 5,
       );
     }
+    finales = ready.map(({ questions }) =>
+      questions
+        .filter(({ kind }) => kind === 'intro-song')
+        .map(({ answer }) => answer),
+    );
   }
+  assert.equal(new Set(finales.flat()).size, 15);
+
+  // Повреждённая карточка не мешает остальным.
+  const broken = join(library, '11111111-1111-1111-1111-111111111111');
+  await mkdir(broken);
+  await writeFile(join(broken, 'song.json'), '{');
+  context.mock.method(console, 'error', () => {});
+  assert.equal((await loadPresets()).filter(({ ready }) => ready).length, 3);
 });
 
 test('decade questions derive three choices from the release year and validate the track', async () => {
@@ -716,55 +741,97 @@ test('the host can credit or reject a text answer over HTTP', async (context) =>
     { roundId: round.id, question: 1, answer: 'Пять минит' },
     first,
   );
-  const open = (await answered.json()) as {
-    player: { score: number };
-    round: {
-      phase: string;
-      canJudge?: true;
-      maxPoints?: number;
-    };
-  };
-  assert.equal(open.round.phase, 'revealed');
-  // Цена верного ответа видна и игроку — но Solution принимает только ведущий.
-  assert.equal(open.round.canJudge, true);
-  assert.equal(open.round.maxPoints, 2);
-  assert.equal(open.player.score, 0);
-
+  const answeredText = await answered.text();
+  assert.equal(answeredText.includes(first), false);
   const judge = (counted: boolean, question = 1) =>
     post(path + '/judge', {
       roundId: round.id,
       question,
-      answerFor: first,
+      answerFor: 1,
       counted,
     });
-  const credited = await judge(true);
-  assert.equal(credited.status, 200);
-  const afterCredit = (await credited.json()) as {
-    players: { id?: string; name: string; score: number }[];
-    // У снимка ведущего (без X-Player-Id) своего points нет — виден счёт игрока.
-    round: { judged?: boolean; answerFor?: string };
-  };
-  assert.equal(afterCredit.players[0].score, 2);
-  assert.equal(afterCredit.round.judged, true);
-  // Игрок приходит с id: по нему Leading подписывает, чей ответ пересматривает.
-  assert.equal(afterCredit.players[0].id, first);
-  assert.equal(afterCredit.round.answerFor, first);
-
-  // «Отклонить» снимает баллы, а другой вопрос уже не решается.
-  const afterReject = (await (await judge(false)).json()) as {
-    players: { id?: string; name: string; score: number }[];
-    round: { judged?: boolean };
-  };
-  assert.equal(afterReject.players[0].score, 0);
-  assert.equal(afterReject.round.judged, false);
+  for (const counted of [true, false, true]) {
+    const response = await judge(counted);
+    assert.equal(response.status, 200);
+    const text = await response.text();
+    assert.equal(text.includes(first), false);
+    const room = JSON.parse(text) as {
+      players: { score: number }[];
+      round: { answers: { text: string; judged: boolean }[] };
+    };
+    assert.equal(room.players[0].score, counted ? 2 : 0);
+    assert.equal(room.round.answers[0].text, 'Пять минит');
+    assert.equal(room.round.answers[0].judged, counted);
+  }
   assert.equal((await judge(true, 2)).status, 409);
-  // «Засчитать» после «Отклонить» возвращает цену задания: счёт не удваивается.
-  const back = (await (await judge(true)).json()) as {
-    players: { id?: string; name: string; score: number }[];
-    round: { judged?: boolean };
-  };
-  assert.equal(back.players[0].score, 2);
-  assert.equal(back.round.judged, true);
+});
+
+test('the host removes players without losing team points and closes the room', async (context) => {
+  const origin = await openServer(context);
+  const post = postAt(origin);
+  const create = async () =>
+    (await (
+      await post('/api/host', { presetId: 'new-year-party' })
+    ).json()) as {
+      code: string;
+    };
+  const { code } = await create();
+  const path = `/api/rooms/${code}`;
+  const ids = ['a', 'b', 'c', 'd', 'e'].map((letter) => letter.repeat(32));
+  for (const [index, playerId] of ids.entries()) {
+    await post(path + '/join', { name: `Игрок ${index + 1}`, playerId });
+  }
+  await post(path + '/mode', { teamCount: 2 });
+  const remove = (number: number) => post(path + '/remove-player', { number });
+  const read = async (response: Response) =>
+    (await response.json()) as {
+      players: { number: number; name: string; team: number; score: number }[];
+      round: { id: string };
+    };
+
+  // До старта номера и команды выравниваются.
+  assert.equal((await remove(1)).status, 200);
+  const lobby = await read(await fetch(origin + path));
+  assert.deepEqual(
+    lobby.players.map(({ number, name, team }) => [number, name, team]),
+    [
+      [1, 'Игрок 2', 1],
+      [2, 'Игрок 3', 2],
+      [3, 'Игрок 4', 1],
+      [4, 'Игрок 5', 2],
+    ],
+  );
+  const roundId = lobby.round.id;
+  await post(path + '/advance', { roundId, phase: 'waiting', question: 0 });
+  assert.equal((await remove(1)).status, 409);
+  await post(
+    path + '/answer',
+    { roundId, question: 1, answer: 'Пять минут' },
+    ids[1],
+  );
+  const during = await read(await remove(1));
+  assert.deepEqual(
+    during.players.map(({ number, score }) => [number, score]),
+    [
+      [2, 0],
+      [3, 2],
+      [4, 0],
+    ],
+  );
+  assert.equal((await remove(3)).status, 409);
+  assert.equal(
+    (await fetch(origin + path, { headers: { 'X-Player-Id': ids[1] } })).status,
+    403,
+  );
+  // Новый игрок занимает свободный номер и место в той же команде.
+  const joined = (await (
+    await post(path + '/join', { name: 'Новый', playerId: 'f'.repeat(32) })
+  ).json()) as { player: { number: number; team: number } };
+  assert.deepEqual([joined.player.number, joined.player.team], [1, 1]);
+
+  assert.equal((await post(path + '/close', {})).status, 200);
+  assert.equal((await fetch(origin + path)).status, 404);
+  assert.notEqual((await create()).code, undefined);
 });
 
 test('pantomime requires two players, keeps the title private and rotates performers', async (context) => {

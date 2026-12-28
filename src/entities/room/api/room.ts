@@ -85,7 +85,7 @@ export async function reviewBlitz(
 export async function judgeAnswer(
   code: string,
   round: Round,
-  answerFor: string,
+  answerFor: number,
   counted: boolean,
 ) {
   return syncClock(
@@ -105,6 +105,18 @@ export async function scorePerformance(
       body: { roundId: round.id, question: round.question, awarded },
     }),
   );
+}
+
+export async function removePlayer(code: string, number: number) {
+  return syncClock(
+    await request<HostRoom>(`/api/rooms/${code}/remove-player`, {
+      body: { number },
+    }),
+  );
+}
+
+export async function closeRoom(code: string) {
+  await request(`/api/rooms/${code}/close`, { body: {} });
 }
 
 export async function chooseTheme(code: string, themeId: string) {

@@ -15,8 +15,6 @@ import type {
 import type { TimelineEntry } from '../../../../shared/game/song-timeline';
 
 export interface Player {
-  /** Id игрока — тот же, что уходит в X-Player-Id. */
-  id?: string;
   number: number;
   name: string;
   score: number;
@@ -107,12 +105,15 @@ export type Round =
       alternatives: string[];
       correct?: boolean;
       points?: number;
-      /** Ведущий может засчитать или отклонить ответ: балл даёт сверка текста. */
-      canJudge?: true;
-      /** Чей ответ пересматриваем — id автора. */
-      answerFor?: string;
-      /** Сколько баллов даёт верный ответ. */
-      maxPoints?: number;
+      /** Ответы для ручной оценки: только в снимке ведущего. */
+      answers?: readonly {
+        number: number;
+        name: string;
+        text: string;
+        points: number;
+        maxPoints: number;
+        judged?: boolean;
+      }[];
       /** Решение уже принято: true — засчитано, false — отклонено. */
       judged?: boolean;
       wrongWordIndex?: number;

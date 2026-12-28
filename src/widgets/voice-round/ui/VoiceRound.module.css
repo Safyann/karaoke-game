@@ -45,6 +45,7 @@
 }
 
 .judgeBar span {
+  flex-basis: 100%;
   color: var(--muted);
   font-variant-numeric: tabular-nums;
 }

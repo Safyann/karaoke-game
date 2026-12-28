@@ -107,6 +107,10 @@ async function readManifest(id: string): Promise<Song | null> {
     if (error instanceof Error && 'code' in error && error.code === 'ENOENT') {
       return null;
     }
+    if (error instanceof SyntaxError) {
+      console.error(`Повреждена карточка песни ${id}: ${error.message}`);
+      return null;
+    }
     throw error;
   }
 }
