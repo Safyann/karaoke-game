@@ -6,6 +6,7 @@ import {
   defaultTheme,
   describePresets,
   gamePresets,
+  roundStarts,
 } from '../server/models/game-themes.ts';
 import { validateGame } from '../server/models/game-library.ts';
 import { planTeamTurns } from '../server/services/team-turns.ts';
@@ -526,6 +527,106 @@ test('odd-line questions preserve the verse order and only score the extra line'
   assert.equal(players.get('second')?.score, 0);
 });
 
+test('the host can credit a mistyped answer or reject a near miss', () => {
+  const game = {
+    title: 'Ручная оценка',
+    category: 'Тест',
+    durationSeconds: 30,
+    questions: [
+      { kind: 'emoji-song', line: '5️⃣ ⏱️', answer: 'Пять минут' },
+      {
+        kind: 'song-common',
+        line: 'Что объединяет «Пять минут» и «Три белых коня»?',
+        answer: 'Обе — новогодние',
+        choices: ['Обе — новогодние', 'Обе — детские', 'Обе — лирические'],
+      },
+    ],
+  } as const;
+  const { round, players } = setup(game.questions);
+  assert.equal(round.advance('waiting', 0), true);
+  assert.equal(round.submit('first', 1, 'Пять минит'), true);
+  assert.equal(round.submit('second', 1, 'Пять минут'), true);
+  const missed = round.view('first');
+  assert.equal(missed.phase, 'revealed');
+  if (missed.phase !== 'revealed') {
+    assert.fail('Ожидали revealed');
+  }
+  // Свой ответ с опечаткой — «мимо», но ведущий его видит и может засчитать.
+  assert.equal(missed.correct, false);
+  assert.equal(missed.canJudge, true);
+  assert.equal(missed.maxPoints, 2);
+  // Решения ещё нет: «Отклонить»/«Засчитать» пока не нажимали. Ведущий видит, чей
+  // ответ пересматривает.
+  assert.equal(missed.judged, undefined);
+  assert.equal(missed.answerFor, 'first');
+  // У ведущего (снимок без id) — тот же ответ, ему нужен answerFor для «Засчитать».
+  const hostView = round.view();
+  assert.equal(hostView.phase, 'revealed');
+  if (hostView.phase === 'revealed') {
+    assert.equal(hostView.canJudge, true);
+    assert.equal(hostView.answerFor, 'first');
+  }
+  // Опечатка, но ответ верный: «Засчитать» даёт полный балл задания.
+  assert.equal(round.judgeAnswer('first', 1, true), true);
+  const credited = round.view('first');
+  assert.equal(credited.phase === 'revealed' && credited.points, 2);
+  assert.equal(credited.phase === 'revealed' && credited.judged, true);
+  assert.equal(players.get('first')?.score, 2);
+  // Повторное решение не меняет счёт: «Засчитать» снова даёт цену задания, не складывает.
+  assert.equal(round.judgeAnswer('first', 1, true), true);
+  const again = round.view('first');
+  assert.equal(again.phase === 'revealed' && again.points, 2);
+  assert.equal(players.get('first')?.score, 2);
+  // Похожий, но неверный ответ: «Отклонить» убирает баллы.
+  assert.equal(round.judgeAnswer('first', 1, false), true);
+  const rejected = round.view('first');
+  assert.equal(rejected.phase === 'revealed' && rejected.points, 0);
+  assert.equal(rejected.phase === 'revealed' && rejected.judged, false);
+  assert.equal(players.get('first')?.score, 0);
+  // Другой вопрос — уже нельзя.
+  assert.equal(round.judgeAnswer('first', 2, true), false);
+
+  // Выбор из вариантов стоит один балл.
+  assert.equal(round.advance('revealed', 1), true);
+  assert.equal(round.submit('first', 2, 'Обе — детские'), true);
+  assert.equal(round.submit('second', 2, 'Обе — новогодние'), true);
+  const picked = round.view('first');
+  assert.equal(picked.phase === 'revealed' && picked.canJudge, true);
+  assert.equal(picked.phase === 'revealed' && picked.maxPoints, 1);
+  assert.equal(round.judgeAnswer('first', 2, true), true);
+  const chosen = round.view('first');
+  assert.equal(chosen.phase === 'revealed' && chosen.points, 1);
+  assert.equal(players.get('first')?.score, 1);
+});
+
+test('a judged answer belongs to the whole team in a team turn', () => {
+  const players = new Map<string, Player>([
+    ['first', { number: 1, name: 'Лена', score: 0, team: 1 }],
+    ['second', { number: 2, name: 'Саша', score: 0, team: 1 }],
+    ['third', { number: 3, name: 'Ника', score: 0, team: 2 }],
+  ]);
+  const round = createVoiceRound(
+    players,
+    [{ kind: 'emoji-song', line: '✉️ 🎅', answer: 'Письмо Санте' }],
+    () => 0,
+    30,
+    2,
+  );
+  assert.equal(round.advance('waiting', 0), true);
+  assert.equal(round.submit('first', 1, 'Письмо Санта'), true);
+  const team = round.view('second');
+  assert.equal(team.phase, 'revealed');
+  assert.equal(team.phase === 'revealed' && team.canJudge, true);
+  // В командном ходе виден ответ команды, даже когда написал его напарник.
+  assert.equal(round.judgeAnswer('second', 1, true), true);
+  const fromTeammate = round.view('first');
+  const fromAuthor = round.view('second');
+  assert.equal(fromTeammate.phase === 'revealed' && fromTeammate.points, 2);
+  assert.equal(fromAuthor.phase === 'revealed' && fromAuthor.points, 2);
+  assert.equal(players.get('first')?.score, 2);
+  assert.equal(players.get('second')?.score, 0);
+});
+
 test('ready scenarios contain 5, 6 and 7 rounds and can be copied into the editor', async () => {
   const readyGames = gamePresets.filter(({ ready }) => ready);
   assert.deepEqual(
@@ -542,6 +643,36 @@ test('ready scenarios contain 5, 6 and 7 rounds and can be copied into the edito
       [7, 21, 30],
     ],
   );
+  // Задания не повторяются: у сценариев нет общей пары «строка + ответ», и внутри
+  // каждого ни одного задания дважды. Раунды внутри сценария тоже разного типа.
+  const keys = readyGames.map((game) =>
+    game.questions.map(({ line, answer }) => `${line}·${answer}`),
+  );
+  for (const game of readyGames) {
+    const kinds = roundStarts(game.questions).map(
+      (start) => game.questions[start].kind ?? 'missing-word',
+    );
+    assert.equal(
+      new Set(kinds).size,
+      kinds.length,
+      `тип раунда повторяется в «${game.title}»`,
+    );
+  }
+  for (const [index, set] of keys.entries()) {
+    assert.equal(
+      new Set(set).size,
+      set.length,
+      `повтор задания в «${readyGames[index].title}»`,
+    );
+    for (const other of keys.slice(0, index)) {
+      const shared = set.filter((key) => other.includes(key));
+      assert.deepEqual(
+        shared,
+        [],
+        `«${readyGames[index].title}» и другой сценарий`,
+      );
+    }
+  }
   for (const game of readyGames) {
     const draft = await validateGame({ ...game });
     assert.equal(draft.questions.length, game.questions.length);

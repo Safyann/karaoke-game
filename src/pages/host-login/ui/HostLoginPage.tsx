@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import type { FormEvent } from 'react';
+import type { SubmitEvent } from 'react';
 import { request } from '../../../shared/api/request';
 import { Button, Field } from '../../../shared/ui';
 import styles from './HostLoginPage.module.css';
@@ -8,7 +8,7 @@ export function HostLoginPage() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
 
-  async function signIn(event: FormEvent<HTMLFormElement>) {
+  async function signIn(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
     const password = new FormData(event.currentTarget).get('password');
     setBusy(true);

@@ -89,6 +89,11 @@ export function createRoomRoutes(
     /^\/api\/rooms\/(\d{6})\/review-blitz$/,
     withRoom(roundAction('review-blitz', access)),
   );
+  // Ручная оценка ответа: «Засчитать» или «Отклонить» вместо сверки строк.
+  routes.post(
+    /^\/api\/rooms\/(\d{6})\/judge$/,
+    withRoom(roundAction('judge', access)),
+  );
   routes.use('/api/rooms', (_request, response) => roomNotFound(response));
   return routes;
 }

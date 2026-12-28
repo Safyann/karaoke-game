@@ -80,6 +80,21 @@ export async function reviewBlitz(
   );
 }
 
+// Ведущий засчитывает или отклоняет ответ: «Засчитать» даёт полный балл задания,
+// «Отклонить» — ноль.
+export async function judgeAnswer(
+  code: string,
+  round: Round,
+  answerFor: string,
+  counted: boolean,
+) {
+  return syncClock(
+    await request<HostRoom>(`/api/rooms/${code}/judge`, {
+      body: { roundId: round.id, question: round.question, answerFor, counted },
+    }),
+  );
+}
+
 export async function scorePerformance(
   code: string,
   round: Round,

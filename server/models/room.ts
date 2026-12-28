@@ -71,7 +71,8 @@ export function roomView(room: Room) {
       : undefined;
   return {
     code: room.code,
-    players: [...room.players.values()],
+    // С id игрока: клиенту он нужен, чтобы сопоставить `round.answerFor` с именем автора ответа.
+    players: [...room.players].map(([id, player]) => ({ ...player, id })),
     teamCount: room.teamCount,
     round,
     audioUrl,
@@ -95,7 +96,8 @@ export function playerView(room: Room, playerId: string, player: Player) {
   return {
     player,
     round,
-    players: [...room.players.values()],
+    // Тот же формат, что и в снимке ведущего: id игрока нужен, чтобы связать ответ с именем.
+    players: [...room.players].map(([id, player]) => ({ ...player, id })),
     themeTitle: room.theme.title,
   };
 }

@@ -1,6 +1,7 @@
 import { randomInt, randomUUID } from 'node:crypto';
 import type { GameTheme, QuestionKind } from '../models/game-themes.ts';
 import { isAudioQuestion, roundStarts } from '../models/game-themes.ts';
+import type { GameQuestion } from '../models/game-themes.ts';
 import {
   creativeLineVoteSeconds,
   maxCreativeLineLength,
@@ -75,6 +76,7 @@ interface Submission {
   points?: number;
   wordFound?: boolean;
   replacementCorrect?: boolean;
+  judged?: { counted: boolean; base: number };
 }
 
 interface RoundPosition {
@@ -160,6 +162,13 @@ type RoundView =
       alternatives: readonly string[];
       correct?: boolean;
       points?: number;
+      canJudge?: true;
+      /** Чей ответ пересматривает ведущий. */
+      answerFor?: string;
+      /** Сколько баллов даёт верный ответ. */
+      maxPoints?: number;
+      /** Решение уже принято: true — засчитано, false — отклонено. */
+      judged?: boolean;
       wrongWordIndex?: number;
       wordFound?: boolean;
       replacementCorrect?: boolean;
@@ -234,6 +243,13 @@ export function createVoiceRound(
   const performanceStarts = new Map<number | undefined, number>();
   let wordSearch: ReturnType<typeof createWordSearch> | undefined;
   const foundWords = new Map<number | string, WordSearchMatch[]>();
+
+  function applyScore(playerId: string, delta: number) {
+    const player = players.get(playerId);
+    if (player) {
+      player.score += delta;
+    }
+  }
 
   function currentRoundNumber() {
     return starts.filter((start) => start <= Math.max(0, questionIndex)).length;
@@ -389,6 +405,122 @@ export function createVoiceRound(
         player.score += submission.points;
       }
     }
+  }
+
+  // Типы заданий, где балл выставляет сама механика раунда или игрок, а не сверка строк.
+  const mechanicKinds = new Set<string>([
+    'word-search',
+    'seconds-auction',
+    'music-bingo',
+    'topic-blitz',
+    'voice-volume',
+    'creative-line',
+    'sing-emotion',
+    'hall-answer',
+    'final-wager',
+  ]);
+
+  // Цена верного ответа: её подставил submit() по подсказкам на момент ответа.
+  function priceOf(submission: Submission) {
+    return submission.award;
+  }
+
+  // Задание, где балл выдаёт сверка текста ответа, а не механика раунда и не выбор игрока.
+  // «Пой под минусовку» сюда не входит: там ответ пропетый, а не набранный, и спорить
+  // про опечатку не о чем.
+  function isTextJudged(question: GameQuestion) {
+    const { kind = 'missing-word' } = question;
+    return (
+      !mechanicKinds.has(kind) &&
+      !usesStagedPerformance(kind) &&
+      !answersAfterClip(kind) &&
+      kind !== 'sing-missing-word'
+    );
+  }
+
+  // В командном ходе отвечает одна команда, поэтому и ответ один на команду.
+  function teamAnswer(): [string, Submission] | undefined {
+    const team = turns[currentRoundNumber() - 1];
+    if (!team) {
+      return undefined;
+    }
+    for (const [id, entry] of answers) {
+      if (players.get(id)?.team === team) {
+        return [id, entry];
+      }
+    }
+    return undefined;
+  }
+
+  // Чей ответ стоит пересматривать. У player-экрана — его собственный; у снимка
+  // ведущего (view() без id) — ответ активной команды, а без команд — первый ответ:
+  // у ведущего одна пара «Засчитать»/«Отклонить» на весь экран.
+  function judgeAuthor(activeTeam: number | undefined, playerId?: string) {
+    if (phase !== 'revealed' || !isTextJudged(questions[questionIndex])) {
+      return undefined;
+    }
+    if (playerId && participants.has(playerId) && answers.has(playerId)) {
+      return playerId;
+    }
+    if (activeTeam) {
+      return teamAnswer()?.[0];
+    }
+    return [...answers.keys()][0];
+  }
+
+  // Что увидеть в снимке про ручную оценку: answerFor — чей ответ, maxPoints — сколько
+  // он стоит, judged — решение уже принято (true — засчитано, false — отклонено).
+  function judgedView(
+    activeTeam: number | undefined,
+    playerId: string | undefined,
+  ) {
+    const author = judgeAuthor(activeTeam, playerId);
+    const entry = author ? answers.get(author) : undefined;
+    if (!author || !entry) {
+      return {};
+    }
+    return {
+      canJudge: true as const,
+      answerFor: author,
+      maxPoints: priceOf(entry),
+      ...(entry.judged && { judged: entry.judged.counted }),
+    };
+  }
+
+  // Ведущий пересматривает ответ: «Засчитать» даёт цену задания, «Отклонить» — ноль.
+  // answerFor — игрок, чей ответ пересматриваем (см. judgeFor в снимке); в командном
+  // ходе достаточно любого игрока этой команды.
+  function judgeAnswer(
+    answerFor: string,
+    question: number,
+    counted: boolean,
+  ): boolean {
+    refreshDeadline();
+    if (
+      phase !== 'revealed' ||
+      question !== questionIndex + 1 ||
+      !isTextJudged(questions[questionIndex]) ||
+      !participants.has(answerFor)
+    ) {
+      return false;
+    }
+    const active = turns[currentRoundNumber() - 1];
+    const inTeam = active && players.get(answerFor)?.team === active;
+    const entry = inTeam
+      ? teamAnswer()
+      : [...answers].find(([id]) => id === answerFor);
+    if (!entry) {
+      return false;
+    }
+    const [authorId, submission] = entry;
+    // Цена ответа — та, что подставил submit(): «Засчитать» возвращает её, «Отклонить»
+    // ставит ноль и снимает уже начисленное, иначе счёт удваивался бы.
+    const prev = submission.points ?? 0;
+    const next = counted ? priceOf(submission) : 0;
+    submission.points = next;
+    submission.judged = { counted, base: priceOf(submission) };
+    applyScore(authorId, next - prev);
+    return true;
   }
 
   function prepareAuctionClip() {
@@ -810,6 +942,10 @@ export function createVoiceRound(
         advanceHallPhase(time);
       }
       return true;
+    },
+
+    judgeAnswer(playerId: string, question: number, counted: boolean) {
+      return judgeAnswer(playerId, question, counted);
     },
 
     reviewBlitz(question: number, responseId: number, accepted: boolean) {
@@ -1412,6 +1548,9 @@ export function createVoiceRound(
           recordingArtists: activeQuestion.recordingArtists,
         }),
         alternatives: activeQuestion.alternatives ?? [],
+        // Ручная оценка доступна, когда балл выдаёт сверка текста и есть что пересматривать.
+        // Ручная оценка: answerFor — чей ответ, maxPoints — сколько он стоит.
+        ...judgedView(activeTeam, playerId),
         correct: submission && Boolean(submission.points),
         points: wordSearch
           ? playerId && participants.has(playerId)

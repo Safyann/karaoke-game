@@ -179,10 +179,15 @@ export function PlayerVoiceRound({
         : missingAnswer;
       result = `${outcome} Правильное слово: ${answerLabel(round)}.`;
     } else {
+      // Ведущий мог пересмотреть ответ: его решение важнее сверки строк.
       const outcome = round.submitted
-        ? round.correct
-          ? `Верно! +${points} ${points === 1 ? 'балл' : 'балла'}.`
-          : 'Ответ не совпал.'
+        ? round.canJudge && round.judged !== undefined
+          ? round.judged
+            ? `Ведущий засчитал. +${points} ${points === 1 ? 'балл' : 'балла'}.`
+            : 'Ведущий отклонил. Без баллов.'
+          : round.correct
+            ? `Верно! +${points} ${points === 1 ? 'балл' : 'балла'}.`
+            : 'Ответ не совпал.'
         : missingAnswer;
       const ending = usesAnswerChoices(round.kind) ? '' : '.';
       result =

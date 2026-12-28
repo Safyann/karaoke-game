@@ -193,7 +193,8 @@ type RoundAction =
   | 'play-audio'
   | 'skip-audio'
   | 'score-performance'
-  | 'review-blitz';
+  | 'review-blitz'
+  | 'judge';
 
 export function roundAction(action: RoundAction, { canManage }: HostAccess) {
   return async (request: Request, response: Response, currentRoom: Room) => {
@@ -317,6 +318,20 @@ export function roundAction(action: RoundAction, { canManage }: HostAccess) {
       ) {
         return json(response, 409, {
           error: 'Выступление уже оценено или ещё идёт.',
+        });
+      }
+      return json(response, 200, roomView(currentRoom));
+    }
+    if (action === 'judge') {
+      const { answerFor, counted } = data;
+      if (
+        typeof answerFor !== 'string' ||
+        typeof data.question !== 'number' ||
+        typeof counted !== 'boolean' ||
+        !currentRoom.round.judgeAnswer(answerFor, data.question, counted)
+      ) {
+        return json(response, 409, {
+          error: 'Ответ уже решён или его нет.',
         });
       }
       return json(response, 200, roomView(currentRoom));

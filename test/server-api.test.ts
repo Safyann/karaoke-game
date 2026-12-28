@@ -652,6 +652,99 @@ test('reordered lines accept a full permutation over HTTP and score the exact or
   assert.equal(result.players.find(({ name }) => name === 'Саша')?.score, 0);
 });
 
+test('the host can credit or reject a text answer over HTTP', async (context) => {
+  const game = await saveGame(
+    await validateGame({
+      title: 'Ручная оценка',
+      category: 'Тест',
+      durationSeconds: 30,
+      questions: [
+        { kind: 'emoji-song', line: '5️⃣ ⏱️', answer: 'Пять минут' },
+        { kind: 'emoji-song', line: '❄️ 🎄', answer: 'Зима' },
+      ],
+    }),
+  );
+  assert.ok(game);
+  const origin = await openServer(context);
+  const post = postAt(origin);
+  const { code } = (await (await post('/api/host', {})).json()) as {
+    code: string;
+  };
+  const path = `/api/rooms/${code}`;
+  const chosen = await post(path + '/theme', { themeId: game.id });
+  const { round } = (await chosen.json()) as { round: { id: string } };
+  const first = 'a'.repeat(32);
+  assert.equal(
+    (await post(path + '/join', { name: 'Лена', playerId: first })).status,
+    201,
+  );
+  assert.equal(
+    (
+      await post(path + '/advance', {
+        roundId: round.id,
+        phase: 'waiting',
+        question: 0,
+      })
+    ).status,
+    200,
+  );
+  // Ответ с опечаткой: сверка строк даёт «мимо», но ведущий может засчитать.
+  const answered = await post(
+    path + '/answer',
+    { roundId: round.id, question: 1, answer: 'Пять минит' },
+    first,
+  );
+  const open = (await answered.json()) as {
+    player: { score: number };
+    round: {
+      phase: string;
+      canJudge?: true;
+      maxPoints?: number;
+    };
+  };
+  assert.equal(open.round.phase, 'revealed');
+  // Цена верного ответа видна и игроку — но Solution принимает только ведущий.
+  assert.equal(open.round.canJudge, true);
+  assert.equal(open.round.maxPoints, 2);
+  assert.equal(open.player.score, 0);
+
+  const judge = (counted: boolean, question = 1) =>
+    post(path + '/judge', {
+      roundId: round.id,
+      question,
+      answerFor: first,
+      counted,
+    });
+  const credited = await judge(true);
+  assert.equal(credited.status, 200);
+  const afterCredit = (await credited.json()) as {
+    players: { id?: string; name: string; score: number }[];
+    // У снимка ведущего (без X-Player-Id) своего points нет — виден счёт игрока.
+    round: { judged?: boolean; answerFor?: string };
+  };
+  assert.equal(afterCredit.players[0].score, 2);
+  assert.equal(afterCredit.round.judged, true);
+  // Игрок приходит с id: по нему Leading подписывает, чей ответ пересматривает.
+  assert.equal(afterCredit.players[0].id, first);
+  assert.equal(afterCredit.round.answerFor, first);
+
+  // «Отклонить» снимает баллы, а другой вопрос уже не решается.
+  const afterReject = (await (await judge(false)).json()) as {
+    players: { id?: string; name: string; score: number }[];
+    round: { judged?: boolean };
+  };
+  assert.equal(afterReject.players[0].score, 0);
+  assert.equal(afterReject.round.judged, false);
+  assert.equal((await judge(true, 2)).status, 409);
+  // «Засчитать» после «Отклонить» возвращает цену задания: счёт не удваивается.
+  const back = (await (await judge(true)).json()) as {
+    players: { id?: string; name: string; score: number }[];
+    round: { judged?: boolean };
+  };
+  assert.equal(back.players[0].score, 2);
+  assert.equal(back.round.judged, true);
+});
+
 test('pantomime requires two players, keeps the title private and rotates performers', async (context) => {
   const game = await saveGame(
     await validateGame({

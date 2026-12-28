@@ -1,12 +1,24 @@
 import {
   classicEmoji,
   festiveEmoji,
-  finaleEmoji,
   frostyWords,
+  holidayMissingWords,
+  holidayNextLines,
+  holidayParaphrases,
+  holidaySongLines,
+  holidayThreeClues,
   midnightWords,
+  newYearMissingWords,
+  newYearNextLines,
+  newYearParaphrases,
   snowEmoji,
+  winterOddLines,
+  winterSongLines,
+  winterThreeClues,
+  winterVerseOrder,
   winterWords,
 } from './new-year-rounds.ts';
+export { reorderLinesPrompt } from './new-year-rounds.ts';
 import type { QuestionKind } from '../../shared/game/question-kind.ts';
 import {
   usesSongRecording,
@@ -19,8 +31,6 @@ import type { ArtistPair } from '../../shared/game/artist-match.ts';
 import type { TimelineSource } from '../../shared/game/song-timeline.ts';
 import type { SongSection } from '../../shared/game/song-section.ts';
 export type { QuestionKind } from '../../shared/game/question-kind.ts';
-
-export const reorderLinesPrompt = 'Расставьте строки куплета по порядку.';
 
 export function isAudioQuestion(kind: QuestionKind | undefined) {
   return (
@@ -99,6 +109,15 @@ export function roundStarts(
       : [],
   );
 }
+
+// Готовые сценарии собраны из блоков по три задания одного типа. Раунд
+// начинается на смене типа, поэтому соседние блоки в каждом сценарии разного
+// типа, а сами блоки не повторяются ни внутри сценария, ни между ними.
+// «Новогоднее караоке» (5 раундов) — эмодзи, подмена, пропуск слова, следующая
+// строка и пересказ; «Зимняя фонотека» (6) — эмодзи, подмена, строка из песни,
+// три подсказки, лишняя строка и порядок строк; «Праздничные мелодии» (7) —
+// эмодзи, подмена, пропуск слова, строка из песни, пересказ, следующая строка
+// и три подсказки.
 
 const themes: readonly [GameTheme, ...GameTheme[]] = [
   {
@@ -203,9 +222,9 @@ const themes: readonly [GameTheme, ...GameTheme[]] = [
     questions: [
       ...classicEmoji,
       ...winterWords,
-      ...festiveEmoji,
-      ...midnightWords,
-      ...finaleEmoji,
+      ...newYearMissingWords,
+      ...newYearNextLines,
+      ...newYearParaphrases,
     ],
   },
   {
@@ -215,12 +234,12 @@ const themes: readonly [GameTheme, ...GameTheme[]] = [
     ready: true,
     durationSeconds: 30,
     questions: [
-      ...midnightWords,
-      ...festiveEmoji,
-      ...winterWords,
       ...snowEmoji,
       ...frostyWords,
-      ...finaleEmoji,
+      ...winterSongLines,
+      ...winterThreeClues,
+      ...winterOddLines,
+      ...winterVerseOrder,
     ],
   },
   {
@@ -230,13 +249,13 @@ const themes: readonly [GameTheme, ...GameTheme[]] = [
     ready: true,
     durationSeconds: 30,
     questions: [
-      ...snowEmoji,
-      ...frostyWords,
-      ...classicEmoji,
-      ...midnightWords,
       ...festiveEmoji,
-      ...winterWords,
-      ...finaleEmoji,
+      ...midnightWords,
+      ...holidayMissingWords,
+      ...holidaySongLines,
+      ...holidayParaphrases,
+      ...holidayNextLines,
+      ...holidayThreeClues,
     ],
   },
 ];

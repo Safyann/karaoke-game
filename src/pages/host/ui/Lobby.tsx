@@ -6,6 +6,7 @@ import {
   chooseTeamCount,
   chooseTheme,
   controlRoundAudio,
+  judgeAnswer,
   readHostRoom,
   scorePerformance,
   reviewBlitz,
@@ -150,6 +151,7 @@ export function Lobby({
             audioStartSeconds={room.audioStartSeconds}
             audioEndSeconds={room.audioEndSeconds}
             themeTitle={theme?.title}
+            players={room.players}
             busy={busy}
             onAdvance={advance}
             onBlitzReview={(responseId, accepted) =>
@@ -159,6 +161,18 @@ export function Lobby({
             }
             onScorePerformance={(awarded) =>
               void mutate(() => scorePerformance(code, room.round, awarded))
+            }
+            onJudge={(counted) =>
+              void mutate(() =>
+                judgeAnswer(
+                  code,
+                  room.round,
+                  room.round.phase === 'revealed'
+                    ? (room.round.answerFor ?? '')
+                    : '',
+                  counted,
+                ),
+              )
             }
             onPlayback={(step) =>
               void mutate(() =>

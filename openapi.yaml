@@ -349,6 +349,28 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
+  /api/rooms/{code}/judge:
+    parameters: [{ $ref: '#/components/parameters/RoomCode' }]
+    post:
+      tags: [Управление игрой]
+      summary: Засчитать или отклонить ответ
+      operationId: judgeAnswer
+      description: >-
+        Ручная оценка вместо сверки строк: «Засчитать» даёт цену задания
+        (round.maxPoints), «Отклонить» — ноль. Доступно в revealed там, где балл
+        выдаёт сверка текста ответа.
+      security: [{ HostSession: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/JudgeAnswer' }
+      responses:
+        '200': { $ref: '#/components/responses/HostRoom' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
   /api/rooms/{code}/answer:
     parameters: [{ $ref: '#/components/parameters/RoomCode' }]
     post:
@@ -691,6 +713,7 @@ components:
       type: object
       required: [number, name, score]
       properties:
+        id: { $ref: '#/components/schemas/PlayerId' }
         number: { type: integer, minimum: 1 }
         name: { type: string, minLength: 1, maxLength: 24 }
         score: { type: number }
@@ -737,6 +760,20 @@ components:
         submitted: { type: boolean }
         answer:
           { type: string, description: Ответ виден после раскрытия задания }
+        canJudge:
+          {
+            type: boolean,
+            description: 'Можно засчитать или отклонить ответ вместо сверки строк',
+          }
+        answerFor:
+          { type: string, description: 'Игрок, чей ответ пересматриваем' }
+        maxPoints:
+          { type: integer, description: 'Сколько баллов даёт верный ответ' }
+        judged:
+          {
+            type: boolean,
+            description: 'Решение уже принято: true — засчитано, false — отклонено',
+          }
       additionalProperties: true
     HostRoom:
       type: object
@@ -862,6 +899,22 @@ components:
           properties:
             responseId: { type: integer }
             accepted: { type: boolean }
+    JudgeAnswer:
+      allOf:
+        - $ref: '#/components/schemas/RoundAction'
+        - type: object
+          required: [answerFor, counted]
+          properties:
+            answerFor:
+              {
+                type: string,
+                description: 'Игрок, чей ответ пересматриваем: round.answerFor',
+              }
+            counted:
+              {
+                type: boolean,
+                description: 'true — засчитать (даёт цену задания), false — отклонить',
+              }
     PlayerAnswer:
       description: Добавьте к roundId и question поля действия, доступного в текущем задании.
       allOf:
