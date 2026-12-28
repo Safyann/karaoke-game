@@ -2,7 +2,7 @@ import { hallOptionsSize } from '../../../../shared/game/hall-answer';
 import { maxBlitzExamples } from '../../../../shared/game/topic-blitz';
 import { bingoCardSize } from '../../../../shared/game/music-bingo';
 import { useRef, useState } from 'react';
-import type { FormEvent } from 'react';
+import type { FormEvent, Ref } from 'react';
 import {
   maxAudioStartSeconds,
   maxGameQuestions,
@@ -50,11 +50,14 @@ import { artistMatchSize } from '../../../../shared/game/artist-match';
 import { timelineSize } from '../../../../shared/game/song-timeline';
 import type { TimelineSource } from '../../../../shared/game/song-timeline';
 import { Button, Field, WordLine } from '../../../shared/ui';
+import { ClipPreview } from './ClipPreview';
+import { QuestionKindSelect, questionKindLabel } from './QuestionKindSelect';
+import { SongSelect } from './SongSelect';
 import styles from './EditGameForm.module.css';
 
 interface QuestionFields {
   id: string;
-  kind: QuestionKind;
+  kind?: QuestionKind;
   line: string;
   answer: string;
   alternatives: string;
@@ -83,7 +86,6 @@ type SongRoundKind = 'sing-missing-word' | 'word-substitution';
 function blankQuestion(): QuestionFields {
   return {
     id: crypto.randomUUID(),
-    kind: 'sing-missing-word',
     line: '',
     answer: '',
     alternatives: '',
@@ -115,19 +117,23 @@ interface QuestionFormProps {
   question: QuestionFields;
   index: number;
   songs: Song[];
-  canRemove: boolean;
   onChange: (change: Partial<QuestionFields>) => void;
-  onRemove: () => void;
 }
 
-function QuestionForm({
-  question,
-  index,
-  songs,
-  canRemove,
-  onChange,
-  onRemove,
-}: QuestionFormProps) {
+function QuestionForm({ question, index, songs, onChange }: QuestionFormProps) {
+  const backingAudio = useRef<HTMLAudioElement>(null);
+  const kindId = `question-kind-${question.id}`;
+  if (!question.kind) {
+    return (
+      <fieldset className={styles.question}>
+        <legend>Задание {index + 1}</legend>
+        <QuestionKindSelect
+          id={kindId}
+          onChange={(kind) => onChange({ kind })}
+        />
+      </fieldset>
+    );
+  }
   const song = songs.find(({ id }) => id === question.songId);
   const isEmoji = question.kind === 'emoji-song';
   const isParaphrase = question.kind === 'song-paraphrase';
@@ -140,6 +146,7 @@ function QuestionForm({
   const isEmotion = question.kind === 'sing-emotion';
   const isCreativeLine = question.kind === 'creative-line';
   const isAuction = question.kind === 'seconds-auction';
+  const isWager = question.kind === 'final-wager';
   const isPerformance = usesStagedPerformance(question.kind);
   const isPicture = question.kind === 'picture-song';
   const isWordSearch = question.kind === 'word-search';
@@ -251,7 +258,6 @@ function QuestionForm({
   if (isFilm) recordingLabel = 'Запись для задания';
   if (isVocal) recordingLabel = 'Вокальный фрагмент';
   const section = question.songSection;
-  const backingAudio = useRef<HTMLAudioElement>(null);
   const previewAsset = playsClip
     ? recordingFiles(song, isVocal).find(
         ({ id }) => id === question.audioAssetId,
@@ -269,7 +275,7 @@ function QuestionForm({
       ? recordingSongs
       : songs;
 
-  function changeKind(kind: string) {
+  function changeKind(kind: QuestionKind) {
     if (kind === 'hall-answer') {
       onChange({
         kind,
@@ -313,6 +319,7 @@ function QuestionForm({
       kind === 'backing-track' ||
       kind === 'intro-song' ||
       kind === 'seconds-auction' ||
+      kind === 'final-wager' ||
       usesStagedPerformance(kind) ||
       kind === 'creative-line' ||
       kind === 'chorus-song' ||
@@ -433,78 +440,40 @@ function QuestionForm({
   }
 
   return (
-    <fieldset className={styles.question}>
+    <fieldset
+      className={styles.question}
+      onPlayCapture={(event) => {
+        const playing = event.target;
+        if (!(playing instanceof HTMLAudioElement)) return;
+        for (const player of event.currentTarget.querySelectorAll('audio')) {
+          if (player !== playing) player.pause();
+        }
+      }}
+    >
       <legend>
         {section
           ? `${isSinging ? 'Пропуски' : 'Замена слов'} · ${songSectionLabels[section]}`
           : `Задание ${index + 1}`}
       </legend>
       {!section && (
-        <label className={styles.field}>
-          Тип задания
-          <select
-            value={question.kind}
-            onChange={(event) => changeKind(event.currentTarget.value)}
-          >
-            <option value="sing-missing-word">Пропой пропущенное слово</option>
-            <option value="missing-word">Пропуск в разминке</option>
-            <option value="emoji-song">Угадай песню по эмодзи</option>
-            <option value="song-paraphrase">Песня своими словами</option>
-            <option value="guess-song-line">Угадай по строке</option>
-            <option value="three-clues">Три подсказки</option>
-            <option value="pantomime">Песенная пантомима</option>
-            <option value="hum-song">Напой без слов</option>
-            <option value="karaoke-relay">Караоке-эстафета</option>
-            <option value="sing-freeze">Пой и замри</option>
-            <option value="sing-emotion">Спой с эмоцией</option>
-            <option value="creative-line">Придумай свою строчку</option>
-            <option value="picture-song">Картина вместо названия</option>
-            <option value="word-search">Песенный филворд</option>
-            <option value="music-bingo">Музыкальное бинго</option>
-            <option value="topic-blitz">Блиц по теме</option>
-            <option value="hall-answer">Угадай ответ зала</option>
-            <option value="artist-match">Найди пару</option>
-            <option value="backing-track">Угадай песню по минусовке</option>
-            <option value="intro-song">Угадай по вступлению</option>
-            <option value="seconds-auction">Аукцион секунд</option>
-            <option value="chorus-song">С места припева</option>
-            <option value="voice-only">Только голос</option>
-            <option value="song-pair">Две песни подряд</option>
-            <option value="original-cover">Оригинал и кавер</option>
-            <option value="song-moments">Одна песня, три момента</option>
-            <option value="finish-chorus">Допой припев</option>
-            <option value="guess-artist">Кто поёт?</option>
-            <option value="guess-decade">Из какого десятилетия?</option>
-            <option value="guess-film">Из какого фильма?</option>
-            <option value="song-common">Что их объединяет?</option>
-            <option value="song-timeline">Музыкальная хронология</option>
-            <option value="next-line">Следующая строка</option>
-            <option value="reorder-lines">Перепутанные строки</option>
-            <option value="odd-line">Лишняя строка</option>
-            <option value="voice-volume">Голосовой регулятор</option>
-            <option value="word-substitution">Слово-подмена</option>
-          </select>
-        </label>
+        <QuestionKindSelect
+          id={kindId}
+          value={question.kind}
+          onChange={changeKind}
+        />
       )}
       {section !== 'chorus' && !usesSongList && !hasClipSequence && (
-        <label className={styles.field}>
-          {songFieldLabel}
-          <select
-            required={isAudio || isHumming || Boolean(section)}
-            value={question.songId}
-            onChange={(event) => changeSong(event.currentTarget.value)}
-          >
-            <option value="">
-              {isAudio || isHumming || section ? 'Выберите песню' : 'Без песни'}
-            </option>
-            {availableSongs.map(({ id, title, artist }) => (
-              <option key={id} value={id}>
-                {title}
-                {artist ? ` · ${artist}` : ''}
-              </option>
-            ))}
-          </select>
-        </label>
+        <SongSelect
+          key={question.kind}
+          label={songFieldLabel}
+          songs={availableSongs}
+          required={isAudio || isHumming || Boolean(section)}
+          emptyLabel={
+            isAudio || isHumming || section ? 'Выберите песню' : 'Без песни'
+          }
+          value={question.songId}
+          onChange={changeSong}
+        />
       )}
       {isSongMoments && (
         <p>
@@ -531,42 +500,29 @@ function QuestionForm({
             <fieldset key={position} className={styles.question}>
               <legend>{label}</legend>
               {showSource && (
-                <label className={styles.field}>
-                  {isOriginalCover
-                    ? `Запись песни · ${label.toLowerCase()}`
-                    : isSongMoments || isBingo
-                      ? 'Песня'
-                      : position === 0
-                        ? 'Первая песня'
-                        : 'Вторая песня'}
-                  <select
-                    required
-                    value={clip.songId}
-                    onChange={(event) => {
-                      const songId = event.currentTarget.value;
-                      const song = recordingSongs.find(
-                        ({ id }) => id === songId,
-                      );
-                      changeClip(position, {
-                        ...emptyClip(),
-                        songId,
-                        audioAssetId: recordingFiles(song)[0]?.id ?? '',
-                      });
-                    }}
-                  >
-                    <option value="">Выберите песню</option>
-                    {recordingSongs.map(({ id, title, artist }) => (
-                      <option
-                        key={id}
-                        value={id}
-                        disabled={otherSongs.includes(id)}
-                      >
-                        {title}
-                        {artist ? ` · ${artist}` : ''}
-                      </option>
-                    ))}
-                  </select>
-                </label>
+                <SongSelect
+                  label={
+                    isOriginalCover
+                      ? `Запись песни · ${label.toLowerCase()}`
+                      : isSongMoments || isBingo
+                        ? 'Песня'
+                        : position === 0
+                          ? 'Первая песня'
+                          : 'Вторая песня'
+                  }
+                  songs={recordingSongs}
+                  unavailableIds={otherSongs}
+                  required
+                  value={clip.songId}
+                  onChange={(songId) => {
+                    const song = recordingSongs.find(({ id }) => id === songId);
+                    changeClip(position, {
+                      ...emptyClip(),
+                      songId,
+                      audioAssetId: recordingFiles(song)[0]?.id ?? '',
+                    });
+                  }}
+                />
               )}
               {showSource && selected && (
                 <>
@@ -590,14 +546,6 @@ function QuestionForm({
                       ))}
                     </select>
                   </label>
-                  {clip.audioAssetId && (
-                    <audio
-                      controls
-                      preload="metadata"
-                      src={audioUrl(selected.id, clip.audioAssetId)}
-                      aria-label={`Прослушать «${selected.title}»`}
-                    />
-                  )}
                 </>
               )}
               {(['startSeconds', 'endSeconds'] as const).map((key) => (
@@ -622,6 +570,15 @@ function QuestionForm({
                   }
                 />
               ))}
+              {selected && clip.audioAssetId && (
+                <ClipPreview
+                  src={audioUrl(selected.id, clip.audioAssetId)}
+                  title={selected.title}
+                  startSeconds={clip.startSeconds}
+                  endSeconds={clip.endSeconds}
+                  showPlayer={showSource}
+                />
+              )}
             </fieldset>
           );
         })}
@@ -639,45 +596,32 @@ function QuestionForm({
                 : `Выберите от ${minSelectedSongs} до ${maxSelectedSongs} песен из фонотеки.`}
           </p>
           {Array.from({ length: maxSelectedSongs }, (_, position) => (
-            <label key={position} className={styles.field}>
-              Песня {position + 1}
-              <select
-                required={position < minSelectedSongs}
-                value={question.songIds?.[position] ?? ''}
-                onChange={(event) => {
-                  const selected = event.currentTarget.value;
-                  onChange({
-                    ...(isHall && {
-                      hallVoteCounts: question.hallVoteCounts?.map(
-                        (count, index) => (index === position ? null : count),
-                      ),
-                    }),
-                    songIds: Array.from(
-                      { length: maxSelectedSongs },
-                      (_, index) =>
-                        index === position
-                          ? selected
-                          : (question.songIds?.[index] ?? ''),
+            <SongSelect
+              key={`${question.kind}-${position}`}
+              label={`Песня ${position + 1}`}
+              songs={selectableSongs}
+              unavailableIds={question.songIds?.filter(
+                (_, index) => index !== position,
+              )}
+              required={position < minSelectedSongs}
+              value={question.songIds?.[position] ?? ''}
+              onChange={(selected) => {
+                onChange({
+                  ...(isHall && {
+                    hallVoteCounts: question.hallVoteCounts?.map(
+                      (count, index) => (index === position ? null : count),
                     ),
-                  });
-                }}
-              >
-                <option value="">Выберите песню</option>
-                {selectableSongs.map(({ id, title, artist }) => (
-                  <option
-                    key={id}
-                    value={id}
-                    disabled={question.songIds?.some(
-                      (selected, index) =>
-                        selected === id && index !== position,
-                    )}
-                  >
-                    {title}
-                    {artist ? ` · ${artist}` : ''}
-                  </option>
-                ))}
-              </select>
-            </label>
+                  }),
+                  songIds: Array.from(
+                    { length: maxSelectedSongs },
+                    (_, index) =>
+                      index === position
+                        ? selected
+                        : (question.songIds?.[index] ?? ''),
+                  ),
+                });
+              }}
+            />
           ))}
         </>
       )}
@@ -730,34 +674,21 @@ function QuestionForm({
           return (
             <fieldset key={position} className={styles.question}>
               <legend>Запись {position + 1}</legend>
-              <label className={styles.field}>
-                Песня
-                <select
-                  required
-                  value={recording?.songId ?? ''}
-                  onChange={(event) =>
-                    changeRecording({
-                      songId: event.currentTarget.value,
-                      year: NaN,
-                    })
-                  }
-                >
-                  <option value="">Выберите песню</option>
-                  {songs.map(({ id, title, artist }) => (
-                    <option
-                      key={id}
-                      value={id}
-                      disabled={question.timeline?.some(
-                        (entry, index) =>
-                          index !== position && entry.songId === id,
-                      )}
-                    >
-                      {title}
-                      {artist ? ` · ${artist}` : ''}
-                    </option>
-                  ))}
-                </select>
-              </label>
+              <SongSelect
+                label="Песня"
+                songs={songs}
+                unavailableIds={question.timeline
+                  ?.filter((_, index) => index !== position)
+                  .map(({ songId }) => songId)}
+                required
+                value={recording?.songId ?? ''}
+                onChange={(songId) =>
+                  changeRecording({
+                    songId,
+                    year: NaN,
+                  })
+                }
+              />
               <Field
                 id={`timeline-year-${question.id}-${position}`}
                 label="Год выпуска"
@@ -845,109 +776,126 @@ function QuestionForm({
       {isRelay && (
         <p>Передача хода происходит на середине выбранного фрагмента.</p>
       )}
-      {!hasClipSequence &&
-        ((section && isSinging) || playsClip || isVolume) && (
-          <>
-            {song && previewAsset && (
-              <audio
-                ref={backingAudio}
-                controls
-                preload="metadata"
-                src={audioUrl(song.id, previewAsset.id)}
-                aria-label={`Прослушать «${song.title}»`}
-              />
-            )}
-            <Field
-              id={`audio-start-${question.id}`}
-              label={
-                playsClip
-                  ? 'Начало фрагмента, секунды'
-                  : 'Начало в минусовке, секунды'
-              }
-              type="number"
-              min={0}
-              max={maxAudioStartSeconds}
-              step="0.1"
-              required
-              value={question.audioStartSeconds ?? ''}
-              onChange={(event) =>
-                onChange({
-                  audioStartSeconds: event.currentTarget.value
-                    ? event.currentTarget.valueAsNumber
-                    : undefined,
-                })
-              }
+      {!hasClipSequence && (isSinging || playsClip || isVolume) && (
+        <>
+          {song && previewAsset && (
+            <ClipPreview
+              playerRef={backingAudio}
+              src={audioUrl(song.id, previewAsset.id)}
+              title={song.title}
+              startSeconds={question.audioStartSeconds}
+              endSeconds={question.audioEndSeconds}
             />
-            {song && previewAsset && (
-              <button
-                type="button"
-                className={styles.secondary}
-                onClick={() => {
-                  if (backingAudio.current)
-                    onChange({
-                      audioStartSeconds:
-                        Math.round(backingAudio.current.currentTime * 10) / 10,
-                    });
-                }}
-              >
-                Поставить начало по плееру
-              </button>
-            )}
-            <Field
-              id={`audio-end-${question.id}`}
-              label={clipEndLabel}
-              type="number"
-              min={0}
-              max={maxAudioStartSeconds}
-              step="0.1"
-              required
-              value={question.audioEndSeconds ?? ''}
-              onChange={(event) =>
-                onChange({
-                  audioEndSeconds: event.currentTarget.value
-                    ? event.currentTarget.valueAsNumber
-                    : undefined,
-                })
-              }
-            />
-            {song && previewAsset && (
-              <button
-                type="button"
-                className={styles.secondary}
-                onClick={() => {
-                  if (backingAudio.current)
-                    onChange({
-                      audioEndSeconds:
-                        Math.round(backingAudio.current.currentTime * 10) / 10,
-                    });
-                }}
-              >
-                {isChorus
-                  ? 'Поставить паузу по плееру'
-                  : 'Поставить конец по плееру'}
-              </button>
-            )}
-            {isChorus && (
-              <Field
-                id={`audio-continuation-end-${question.id}`}
-                label="Конец продолжения, секунды"
-                type="number"
-                min={0}
-                max={maxAudioStartSeconds}
-                step="0.1"
-                required
-                value={question.audioContinuationEndSeconds ?? ''}
-                onChange={(event) =>
+          )}
+          <Field
+            id={`audio-start-${question.id}`}
+            label={
+              playsClip
+                ? 'Начало фрагмента, секунды'
+                : 'Начало в минусовке, секунды'
+            }
+            type="number"
+            min={0}
+            max={maxAudioStartSeconds}
+            step="0.1"
+            required={
+              !isSinging ||
+              Boolean(section) ||
+              question.audioEndSeconds !== undefined
+            }
+            value={question.audioStartSeconds ?? ''}
+            onChange={(event) =>
+              onChange({
+                audioStartSeconds: event.currentTarget.value
+                  ? event.currentTarget.valueAsNumber
+                  : undefined,
+              })
+            }
+          />
+          {song && previewAsset && (
+            <button
+              type="button"
+              className={styles.secondary}
+              onClick={() => {
+                if (backingAudio.current)
                   onChange({
-                    audioContinuationEndSeconds: event.currentTarget.value
-                      ? event.currentTarget.valueAsNumber
-                      : undefined,
-                  })
-                }
-              />
-            )}
-          </>
-        )}
+                    audioStartSeconds:
+                      Math.round(backingAudio.current.currentTime * 10) / 10,
+                  });
+              }}
+            >
+              Поставить начало по плееру
+            </button>
+          )}
+          <Field
+            id={`audio-end-${question.id}`}
+            label={clipEndLabel}
+            type="number"
+            min={0}
+            max={maxAudioStartSeconds}
+            step="0.1"
+            required={
+              !isSinging ||
+              Boolean(section) ||
+              question.audioStartSeconds !== undefined
+            }
+            value={question.audioEndSeconds ?? ''}
+            onChange={(event) =>
+              onChange({
+                audioEndSeconds: event.currentTarget.value
+                  ? event.currentTarget.valueAsNumber
+                  : undefined,
+              })
+            }
+          />
+          {song && previewAsset && (
+            <button
+              type="button"
+              className={styles.secondary}
+              onClick={() => {
+                if (backingAudio.current)
+                  onChange({
+                    audioEndSeconds:
+                      Math.round(backingAudio.current.currentTime * 10) / 10,
+                  });
+              }}
+            >
+              {isChorus
+                ? 'Поставить паузу по плееру'
+                : 'Поставить конец по плееру'}
+            </button>
+          )}
+          {isChorus && (
+            <Field
+              id={`audio-continuation-end-${question.id}`}
+              label="Конец продолжения, секунды"
+              type="number"
+              min={0}
+              max={maxAudioStartSeconds}
+              step="0.1"
+              required
+              value={question.audioContinuationEndSeconds ?? ''}
+              onChange={(event) =>
+                onChange({
+                  audioContinuationEndSeconds: event.currentTarget.value
+                    ? event.currentTarget.valueAsNumber
+                    : undefined,
+                })
+              }
+            />
+          )}
+          {isChorus && song && previewAsset && (
+            <ClipPreview
+              src={audioUrl(song.id, previewAsset.id)}
+              title={song.title}
+              startSeconds={question.audioEndSeconds}
+              endSeconds={question.audioContinuationEndSeconds}
+              showPlayer={false}
+              playLabel="Прослушать продолжение"
+            />
+          )}
+        </>
+      )}
       {isNextLine && (
         <label className={styles.field}>
           Начало куплета
@@ -974,12 +922,14 @@ function QuestionForm({
             <input
               type="file"
               accept="image/png,image/jpeg,image/webp"
-              required={!question.imageId}
+              required={!question.imageId && !question.imageFile}
               onChange={(event) =>
                 onChange({ imageFile: event.currentTarget.files?.[0] })
               }
             />
-            <small>PNG, JPEG или WebP до 4 МБ.</small>
+            <small>
+              {question.imageFile?.name ?? 'PNG, JPEG или WebP до 4 МБ.'}
+            </small>
           </label>
         </>
       )}
@@ -1058,6 +1008,7 @@ function QuestionForm({
         !isPerformance &&
         !isCreativeLine &&
         !isAuction &&
+        !isWager &&
         !isReordering &&
         (!usesSongList || isSongCommon) &&
         !hasClipSequence &&
@@ -1134,71 +1085,95 @@ function QuestionForm({
           />
         </label>
       )}
-      {canRemove && (
-        <button className={styles.secondary} type="button" onClick={onRemove}>
-          {section ? 'Убрать куплет и припев' : `Убрать задание ${index + 1}`}
-        </button>
-      )}
     </fieldset>
   );
 }
 
+export interface GameFormFields {
+  title: string;
+  category: string;
+  duration: string;
+  questions: QuestionFields[];
+}
+
+export function createGameFormFields(draft?: GameDraft): GameFormFields {
+  return {
+    title: draft?.title ?? '',
+    category: draft?.category ?? 'Праздники',
+    duration: String(draft?.durationSeconds ?? 30),
+    questions: draft?.questions.map((question) => ({
+      ...blankQuestion(),
+      ...question,
+      kind: question.kind ?? 'missing-word',
+      hint: question.hint ?? '',
+      finalHint: question.finalHint ?? '',
+      songId: question.songId ?? '',
+      alternatives: question.alternatives?.join('\n') ?? '',
+      choices:
+        question.choices
+          ?.filter(
+            (choice) =>
+              question.kind !== 'odd-line' || choice !== question.answer,
+          )
+          .join('\n') ?? '',
+    })) ?? [blankQuestion()],
+  };
+}
+
 interface EditGameFormProps {
-  draft?: GameDraft;
+  fields: GameFormFields;
   edited?: SavedGame;
   songs: Song[];
+  busy: boolean;
+  status: string;
+  titleRef: Ref<HTMLInputElement>;
+  onChange: (update: (fields: GameFormFields) => GameFormFields) => void;
+  onSaving: (busy: boolean) => void;
   onSaved: (game: SavedGame) => void;
 }
 
 export function EditGameForm({
-  draft,
+  fields: { title, category, duration, questions },
   edited,
   songs,
+  busy,
+  status,
+  titleRef,
+  onChange,
+  onSaving,
   onSaved,
 }: EditGameFormProps) {
-  const [title, setTitle] = useState(draft?.title ?? '');
-  const [category, setCategory] = useState(draft?.category ?? 'Праздники');
-  const [duration, setDuration] = useState(
-    String(draft?.durationSeconds ?? 30),
-  );
-  const [questions, setQuestions] = useState<QuestionFields[]>(
-    () =>
-      draft?.questions.map((question) => ({
-        ...blankQuestion(),
-        ...question,
-        kind: question.kind ?? 'missing-word',
-        hint: question.hint ?? '',
-        finalHint: question.finalHint ?? '',
-        songId: question.songId ?? '',
-        alternatives: question.alternatives?.join('\n') ?? '',
-        choices:
-          question.choices
-            ?.filter(
-              (choice) =>
-                question.kind !== 'odd-line' || choice !== question.answer,
-            )
-            .join('\n') ?? '',
-      })) ?? [blankQuestion()],
-  );
-  const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  const emptyDraft =
-    questions.length === 1 &&
-    !questions[0].songSection &&
-    !questions[0].line &&
-    !questions[0].answer &&
-    !questions[0].songId &&
-    !questions[0].songIds?.some(Boolean) &&
-    !questions[0].timeline?.some(({ songId }) => songId) &&
-    !questions[0].clips?.some(({ songId }) => songId) &&
-    !questions[0].hint &&
-    !questions[0].finalHint &&
-    !questions[0].imageId &&
-    !questions[0].imageFile &&
-    !questions[0].alternatives &&
-    !questions[0].choices;
+  const [activeId, setActiveId] = useState(() =>
+    questions.length === 1 && !questions[0].kind ? questions[0].id : undefined,
+  );
+  const [listStatus, setListStatus] = useState('');
+  const songTitles = new Map(songs.map(({ id, title }) => [id, title]));
+  const emptyDraft = questions.length === 1 && !questions[0].kind;
   const canAddSongRound =
     emptyDraft || questions.length <= maxGameQuestions - 2;
+  const entries = questions.flatMap((question, index) => {
+    if (
+      question.songSection === 'chorus' &&
+      questions[index - 1]?.songSection === 'verse'
+    ) {
+      return [];
+    }
+    const paired =
+      question.songSection === 'verse' &&
+      questions[index + 1]?.songSection === 'chorus';
+    const members = questions.slice(index, index + (paired ? 2 : 1));
+    return [{ question, index, members }];
+  });
+
+  function setQuestions(
+    update: (questions: QuestionFields[]) => QuestionFields[],
+  ) {
+    onChange((current) => ({
+      ...current,
+      questions: update(current.questions),
+    }));
+  }
 
   function changeQuestion(index: number, change: Partial<QuestionFields>) {
     setQuestions((current) =>
@@ -1229,25 +1204,112 @@ export function EditGameForm({
       kind,
       songSection: 'chorus',
     };
-    setQuestions((current) => [...(emptyDraft ? [] : current), verse, chorus]);
+    insertQuestions([verse, chorus], emptyDraft);
   }
 
-  function removeQuestion(index: number) {
-    const section = questions[index].songSection;
-    const start = section === 'chorus' ? index - 1 : index;
-    const count = section ? 2 : 1;
+  function addQuestion() {
+    if (questions.length >= maxGameQuestions) return;
+    insertQuestions([blankQuestion()]);
+  }
+
+  function insertQuestions(added: QuestionFields[], replaceBlank = false) {
     setQuestions((current) => {
-      const remaining = current.filter(
-        (_, position) => position < start || position >= start + count,
-      );
-      return remaining.length ? remaining : [blankQuestion()];
+      const base = replaceBlank ? [] : current;
+      const index =
+        base.at(-1)?.kind === 'final-wager' ? base.length - 1 : base.length;
+      return [...base.slice(0, index), ...added, ...base.slice(index)];
     });
+    openQuestion(added[0].id);
+  }
+
+  function focusItem(id: string) {
+    requestAnimationFrame(() =>
+      document.getElementById(`question-row-${id}`)?.focus(),
+    );
+  }
+
+  function openQuestion(id: string) {
+    setActiveId(id);
+    requestAnimationFrame(() => {
+      const format = document.getElementById(`question-kind-${id}`);
+      const entry = entries.find(({ members }) =>
+        members.some((member) => member.id === id),
+      );
+      (
+        format ??
+        document.getElementById(`question-row-${entry?.question.id ?? id}`)
+      )?.focus();
+    });
+  }
+
+  function moveEntry(position: number, direction: -1 | 1) {
+    const entry = entries[position];
+    const neighbor = entries[position + direction];
+    if (
+      !neighbor ||
+      (direction < 0 ? entry : neighbor).question.kind === 'final-wager'
+    )
+      return;
+    const [first, second] =
+      direction < 0 ? [neighbor, entry] : [entry, neighbor];
+    setQuestions((current) => [
+      ...current.slice(0, first.index),
+      ...second.members,
+      ...first.members,
+      ...current.slice(second.index + second.members.length),
+    ]);
+    setListStatus(`Перемещено на позицию ${position + direction + 1}.`);
+    focusItem(entry.question.id);
+  }
+
+  function duplicateEntry({
+    question,
+    index,
+    members,
+  }: (typeof entries)[number]) {
+    if (
+      question.kind === 'final-wager' ||
+      questions.length + members.length > maxGameQuestions
+    )
+      return;
+    const copies = members.map((member) => ({
+      ...member,
+      id: crypto.randomUUID(),
+    }));
+    const after = index + members.length;
+    setQuestions((current) => [
+      ...current.slice(0, after),
+      ...copies,
+      ...current.slice(after),
+    ]);
+    setListStatus('Копия добавлена после исходного задания.');
+    openQuestion(copies[0].id);
+  }
+
+  function removeEntry(position: number) {
+    const { index, members } = entries[position];
+    const remaining = [
+      ...questions.slice(0, index),
+      ...questions.slice(index + members.length),
+    ];
+    if (!remaining.length) remaining.push(blankQuestion());
+    setQuestions(() => remaining);
+    if (members.some(({ id }) => id === activeId)) setActiveId(undefined);
+    setListStatus('Задание убрано.');
+    const next = entries[position + 1] ?? entries[position - 1];
+    focusItem(next?.question.id ?? remaining[0].id);
   }
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (busy) return;
-    setBusy(true);
+    const missingFormat = questions.findIndex(({ kind }) => !kind);
+    if (missingFormat !== -1) {
+      setError(`Выберите тип задания ${missingFormat + 1}.`);
+      openQuestion(questions[missingFormat].id);
+      return;
+    }
+    onSaving(true);
     setError('');
     try {
       const imageIds = await Promise.all(
@@ -1354,9 +1416,13 @@ export function EditGameForm({
       );
       onSaved(saved);
     } catch (failure) {
-      setError((failure as Error).message);
+      const message = (failure as Error).message;
+      setError(message);
+      const number = message.match(/задани(?:е|и|я)\s+(\d+)/iu)?.[1];
+      const invalid = number && questions[Number(number) - 1];
+      if (invalid) openQuestion(invalid.id);
     } finally {
-      setBusy(false);
+      onSaving(false);
     }
   }
 
@@ -1366,11 +1432,14 @@ export function EditGameForm({
       <fieldset className={styles.fields} disabled={busy}>
         <Field
           id="game-title"
+          ref={titleRef}
           label="Название игры"
           required
           maxLength={120}
           value={title}
-          onChange={(event) => setTitle(event.currentTarget.value)}
+          onChange={({ currentTarget: { value } }) =>
+            onChange((current) => ({ ...current, title: value }))
+          }
         />
         <Field
           id="game-category"
@@ -1379,7 +1448,9 @@ export function EditGameForm({
           required
           maxLength={50}
           value={category}
-          onChange={(event) => setCategory(event.currentTarget.value)}
+          onChange={({ currentTarget: { value } }) =>
+            onChange((current) => ({ ...current, category: value }))
+          }
         />
         <datalist id="game-categories">
           <option value="Праздники" />
@@ -1394,28 +1465,157 @@ export function EditGameForm({
           min={10}
           max={120}
           value={duration}
-          onChange={(event) => setDuration(event.currentTarget.value)}
+          onChange={({ currentTarget: { value } }) =>
+            onChange((current) => ({ ...current, duration: value }))
+          }
         />
-        {questions.map((question, index) => (
-          <QuestionForm
-            key={question.id}
-            index={index}
-            question={question}
-            songs={songs}
-            canRemove={
-              question.songSection !== 'chorus' && questions.length > 1
-            }
-            onChange={(change) => changeQuestion(index, change)}
-            onRemove={() => removeQuestion(index)}
-          />
-        ))}
+        <h3 className={styles.questionsTitle}>Задания</h3>
+        <p className={styles.listStatus} role="status">
+          {listStatus}
+        </p>
+        <ol className={styles.questionList}>
+          {entries.map((entry, position) => {
+            const { question, index, members } = entry;
+            const activeOffset = members.findIndex(({ id }) => id === activeId);
+            const active = members[activeOffset];
+            const panelId = `question-panel-${question.id}`;
+            const order =
+              members.length === 1
+                ? `${index + 1}`
+                : `${index + 1}–${index + members.length}`;
+            const format =
+              members.length === 1
+                ? questionKindLabel(question.kind)
+                : question.kind === 'sing-missing-word'
+                  ? 'Пропуски · куплет и припев'
+                  : 'Слово-подмена · куплет и припев';
+            const songId =
+              question.songId ||
+              question.clips?.[0]?.songId ||
+              question.songIds?.find(Boolean) ||
+              question.timeline?.[0]?.songId;
+            const summary =
+              (songId && songTitles.get(songId)) ||
+              question.answer ||
+              question.line;
+            return (
+              <li key={question.id} className={styles.questionItem}>
+                <div className={styles.questionRow}>
+                  <button
+                    className={styles.questionToggle}
+                    type="button"
+                    id={`question-row-${question.id}`}
+                    aria-expanded={Boolean(active)}
+                    aria-controls={panelId}
+                    onClick={() =>
+                      setActiveId(active ? undefined : question.id)
+                    }
+                  >
+                    <span className={styles.questionNumber}>{order}</span>
+                    <span className={styles.questionLabel}>
+                      <strong>{format}</strong>
+                      {summary && (
+                        <span className={styles.questionSummary}>
+                          {summary}
+                        </span>
+                      )}
+                    </span>
+                    <span className={styles.questionChevron} aria-hidden="true">
+                      ⌄
+                    </span>
+                  </button>
+                  <div className={styles.questionActions}>
+                    <button
+                      type="button"
+                      aria-label={`Поднять задание ${order}`}
+                      title="Поднять"
+                      disabled={
+                        position === 0 || question.kind === 'final-wager'
+                      }
+                      onClick={() => moveEntry(position, -1)}
+                    >
+                      ↑
+                    </button>
+                    <button
+                      type="button"
+                      aria-label={`Опустить задание ${order}`}
+                      title="Опустить"
+                      disabled={
+                        position === entries.length - 1 ||
+                        entries[position + 1].question.kind === 'final-wager'
+                      }
+                      onClick={() => moveEntry(position, 1)}
+                    >
+                      ↓
+                    </button>
+                    <button
+                      type="button"
+                      aria-label={`Дублировать задание ${order}`}
+                      disabled={
+                        question.kind === 'final-wager' ||
+                        questions.length + members.length > maxGameQuestions
+                      }
+                      onClick={() => duplicateEntry(entry)}
+                    >
+                      Дублировать
+                    </button>
+                    <button
+                      type="button"
+                      aria-label={`Убрать задание ${order}`}
+                      disabled={questions.length === 1}
+                      onClick={() => removeEntry(position)}
+                    >
+                      Убрать
+                    </button>
+                  </div>
+                </div>
+                <div
+                  id={panelId}
+                  className={styles.questionPanel}
+                  hidden={!active}
+                >
+                  {active && (
+                    <>
+                      {members.length > 1 && (
+                        <div
+                          className={styles.questionActions}
+                          role="group"
+                          aria-label="Часть песни"
+                        >
+                          {members.map((member) => (
+                            <button
+                              type="button"
+                              key={member.id}
+                              aria-pressed={member.id === active.id}
+                              onClick={() => setActiveId(member.id)}
+                            >
+                              {member.songSection &&
+                                songSectionLabels[member.songSection]}
+                            </button>
+                          ))}
+                        </div>
+                      )}
+                      <QuestionForm
+                        key={active.id}
+                        index={index + activeOffset}
+                        question={active}
+                        songs={songs}
+                        onChange={(change) =>
+                          changeQuestion(index + activeOffset, change)
+                        }
+                      />
+                    </>
+                  )}
+                </div>
+              </li>
+            );
+          })}
+        </ol>
         <button
           className={styles.secondary}
           type="button"
           disabled={questions.length >= maxGameQuestions}
-          onClick={() =>
-            setQuestions((current) => [...current, blankQuestion()])
-          }
+          onClick={addQuestion}
         >
           Добавить задание
         </button>
@@ -1439,9 +1639,14 @@ export function EditGameForm({
         >
           Замена слов: добавить куплет и припев
         </button>
-        <Button type="submit">{busy ? 'Сохраняем…' : 'Сохранить игру'}</Button>
       </fieldset>
-      {error && <p role="alert">{error}</p>}
+      <div className={styles.saveBar}>
+        {error && <p role="alert">{error}</p>}
+        <p role="status">{status}</p>
+        <Button type="submit" disabled={busy}>
+          {busy ? 'Сохраняем…' : 'Сохранить игру'}
+        </Button>
+      </div>
     </form>
   );
 }

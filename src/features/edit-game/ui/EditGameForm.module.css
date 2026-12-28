@@ -7,8 +7,38 @@
   border-radius: 0.75rem;
 }
 
+.saveBar {
+  position: sticky;
+  z-index: 1;
+  bottom: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.5rem 1rem;
+  padding: 0.75rem;
+  padding-bottom: max(0.75rem, env(safe-area-inset-bottom));
+  border: 1px solid var(--border);
+  border-radius: 0.5rem;
+  background: var(--surface-deep);
+}
+
+.saveBar p {
+  flex: 1 1 12rem;
+  font-size: 0.875rem;
+}
+
+.saveBar p:empty {
+  display: none;
+}
+
+.fields :is(input, select, textarea, button) {
+  scroll-margin-block-end: 8rem;
+}
+
 .fields,
 .question,
+.songPicker,
 .field {
   min-width: 0;
   display: grid;
@@ -32,6 +62,134 @@
   padding-inline: 0.5rem;
 }
 
+.questionsTitle {
+  margin: 0;
+}
+
+.listStatus {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+.questionList {
+  display: grid;
+  gap: 0.35rem;
+  min-width: 0;
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+
+.questionItem {
+  min-width: 0;
+  border: 1px solid var(--border);
+  border-radius: 0.5rem;
+}
+
+.questionRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.5rem;
+  padding: 0.35rem;
+}
+
+.questionToggle {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  flex: 1 1 15rem;
+  gap: 0.5rem;
+  align-items: center;
+  min-width: 0;
+  min-height: 2.75rem;
+  padding: 0.3rem 0.5rem;
+  border: 0;
+  border-radius: 0.35rem;
+  background: transparent;
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+}
+
+.questionToggle:hover,
+.questionToggle[aria-expanded='true'] {
+  background: var(--surface-deep);
+}
+
+.questionNumber,
+.questionChevron {
+  color: var(--accent);
+}
+
+.questionChevron {
+  font-size: 1.25rem;
+}
+
+.questionToggle[aria-expanded='true'] .questionChevron {
+  transform: rotate(180deg);
+}
+
+.questionLabel {
+  display: grid;
+  gap: 0.15rem;
+  font-size: 0.875rem;
+  overflow-wrap: anywhere;
+}
+
+.questionSummary {
+  overflow: hidden;
+  color: var(--muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.questionActions,
+.clipPreview {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.questionActions button {
+  min-width: 2.75rem;
+  min-height: 2.75rem;
+  padding: 0.25rem 0.5rem;
+  border: 1px solid var(--border);
+  border-radius: 0.35rem;
+  background: var(--surface-deep);
+  color: var(--text);
+  font-size: 0.8rem;
+  cursor: pointer;
+}
+
+.questionActions button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.questionActions button[aria-pressed='true'] {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.questionPanel:not([hidden]) {
+  display: grid;
+  gap: 0.5rem;
+  padding: 0.5rem;
+}
+
+.clipPreview audio {
+  max-width: 100%;
+}
+
+.clipPreview [role='status'] {
+  flex-basis: 100%;
+}
+
 .field {
   gap: 0.35rem;
   color: var(--muted);
@@ -39,6 +197,7 @@
 }
 
 .field select,
+.field input[type='search'],
 .field textarea {
   width: 100%;
   min-width: 0;
@@ -48,6 +207,25 @@
   background: var(--surface-deep);
   color: var(--text);
   font: inherit;
+}
+
+.songPicker {
+  gap: 0.4rem 0.75rem;
+  align-items: end;
+}
+
+.songPicker small {
+  color: var(--muted);
+}
+
+@media (width >= 60rem) {
+  .songPicker {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr);
+  }
+
+  .songPicker small {
+    grid-column: 1 / -1;
+  }
 }
 
 .field textarea {

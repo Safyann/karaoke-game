@@ -4,8 +4,11 @@
   gap: 1rem;
 }
 
+.layout {
+  align-items: start;
+}
+
 .catalog {
-  align-self: start;
   padding: 1rem;
   border: 1px solid var(--border);
   border-radius: 0.75rem;
@@ -14,6 +17,17 @@
 
 .catalog h3 {
   margin: 0;
+}
+
+.catalogToggle {
+  justify-self: start;
+  min-height: 2.75rem;
+  padding-inline: 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: 0.5rem;
+  background: var(--surface);
+  color: var(--text);
+  cursor: pointer;
 }
 
 .item {
@@ -36,6 +50,17 @@
   cursor: pointer;
 }
 
+.item button:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+@media (width < 60rem) {
+  .collapsed {
+    display: none;
+  }
+}
+
 @media (width >= 60rem) {
   .layout {
     grid-template-columns: minmax(0, 0.7fr) minmax(0, 1fr);
@@ -43,5 +68,9 @@
 
   .layout h1 {
     grid-column: 1 / -1;
+  }
+
+  .catalogToggle {
+    display: none;
   }
 }

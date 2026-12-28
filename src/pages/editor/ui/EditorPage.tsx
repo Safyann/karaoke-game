@@ -1,27 +1,44 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { splitWordParts } from '../../../../shared/game/word-parts';
 import { loadGameCatalog } from '../../../entities/game';
 import type { GameDraft, GamePreset, SavedGame } from '../../../entities/game';
 import { loadSongs } from '../../../entities/song';
 import type { Song } from '../../../entities/song';
-import { EditGameForm } from '../../../features/edit-game';
+import {
+  createGameFormFields,
+  EditGameForm,
+} from '../../../features/edit-game';
+import type { GameFormFields } from '../../../features/edit-game';
 import { Button } from '../../../shared/ui';
 import styles from './EditorPage.module.css';
 
 interface Selection {
   key: string;
-  draft?: GameDraft;
+  fields: GameFormFields;
   edited?: SavedGame;
+  focusTitle?: boolean;
 }
 
 export function EditorPage() {
   const [games, setGames] = useState<SavedGame[]>([]);
   const [presets, setPresets] = useState<GamePreset[]>([]);
   const [songs, setSongs] = useState<Song[]>([]);
-  const [selection, setSelection] = useState<Selection>({ key: 'new' });
+  const [selection, setSelection] = useState<Selection>(() => ({
+    key: 'new',
+    fields: createGameFormFields(),
+  }));
+  const [drafts, setDrafts] = useState<Record<string, GameFormFields>>({});
+  const [catalogOpen, setCatalogOpen] = useState(true);
+  const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState('');
   const [catalogError, setCatalogError] = useState('');
   const [songError, setSongError] = useState('');
+  const titleRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    if (selection.focusTitle) titleRef.current?.focus();
+  }, [selection]);
+
   useEffect(() => {
     const controller = new AbortController();
     void loadGameCatalog(controller.signal).then(
@@ -43,54 +60,84 @@ export function EditorPage() {
     return () => controller.abort();
   }, []);
 
+  function openForm(key: string, draft?: GameDraft, edited?: SavedGame) {
+    setMessage('');
+    setCatalogOpen(false);
+    setSelection({
+      key,
+      fields: createGameFormFields(draft),
+      edited,
+      focusTitle: true,
+    });
+  }
+
+  function changeDraft(update: (fields: GameFormFields) => GameFormFields) {
+    setMessage('');
+    setDrafts((current) => ({
+      ...current,
+      [selection.key]: update(current[selection.key] ?? selection.fields),
+    }));
+  }
+
   function saved(game: SavedGame) {
     setGames((current) => [
       game,
       ...current.filter(({ id }) => id !== game.id),
     ]);
-    setSelection((current) =>
-      current.key === selection.key
-        ? { key: `${game.id}:${game.revision}`, draft: game, edited: game }
-        : current,
-    );
+    setDrafts((current) => {
+      const remaining = { ...current };
+      delete remaining[selection.key];
+      return remaining;
+    });
+    setSelection({
+      key: `${game.id}:${game.revision}`,
+      fields: createGameFormFields(game),
+      edited: game,
+    });
     setMessage(`«${game.title}» сохранена и доступна в комнате.`);
   }
 
   function prepareSingingRound(game: SavedGame) {
-    setMessage('');
-    setSelection({
-      key: crypto.randomUUID(),
-      draft: {
-        title: `Пропуски — ${game.title}`.slice(0, 120),
-        category: game.category,
-        durationSeconds: game.durationSeconds,
-        questions: game.questions.map((question) => ({
-          kind: 'sing-missing-word',
-          songId: question.songId,
-          songSection: question.songSection,
-          line: splitWordParts(question.line)
-            .map(({ text, wordIndex }) =>
-              wordIndex === question.wrongWordIndex ? '___' : text,
-            )
-            .join(''),
-          answer: question.answer,
-          alternatives: question.alternatives,
-        })),
-      },
+    openForm(`singing:${game.id}:${game.revision}`, {
+      title: `Пропуски — ${game.title}`.slice(0, 120),
+      category: game.category,
+      durationSeconds: game.durationSeconds,
+      questions: game.questions.map((question) => ({
+        kind: 'sing-missing-word',
+        songId: question.songId,
+        songSection: question.songSection,
+        line: splitWordParts(question.line)
+          .map(({ text, wordIndex }) =>
+            wordIndex === question.wrongWordIndex ? '___' : text,
+          )
+          .join(''),
+        answer: question.answer,
+        alternatives: question.alternatives,
+      })),
     });
   }
 
   return (
     <div className={styles.layout}>
       <h1>Редактор игр</h1>
-      <section className={styles.catalog} aria-labelledby="games-title">
+      <button
+        className={styles.catalogToggle}
+        type="button"
+        aria-expanded={catalogOpen}
+        aria-controls="game-catalog"
+        onClick={() => setCatalogOpen((open) => !open)}
+      >
+        {catalogOpen ? 'Свернуть список игр' : 'Показать список игр'}
+      </button>
+      <section
+        id="game-catalog"
+        className={
+          catalogOpen ? styles.catalog : `${styles.catalog} ${styles.collapsed}`
+        }
+        aria-labelledby="games-title"
+      >
         <h2 id="games-title">Игры</h2>
-        <Button
-          onClick={() => {
-            setMessage('');
-            setSelection({ key: crypto.randomUUID() });
-          }}
-        >
+        <Button disabled={saving} onClick={() => openForm('new')}>
           Создать игру
         </Button>
         {games.map((game) => (
@@ -99,14 +146,10 @@ export function EditorPage() {
             <button
               type="button"
               aria-label={`Редактировать «${game.title}»`}
-              onClick={() => {
-                setMessage('');
-                setSelection({
-                  key: `${game.id}:${game.revision}`,
-                  draft: game,
-                  edited: game,
-                });
-              }}
+              disabled={saving}
+              onClick={() =>
+                openForm(`${game.id}:${game.revision}`, game, game)
+              }
             >
               Редактировать
             </button>
@@ -116,7 +159,11 @@ export function EditorPage() {
                 songSection &&
                 wrongWordIndex !== undefined,
             ) && (
-              <button type="button" onClick={() => prepareSingingRound(game)}>
+              <button
+                type="button"
+                disabled={saving}
+                onClick={() => prepareSingingRound(game)}
+              >
                 Скопировать как пропуски
               </button>
             )}
@@ -129,13 +176,13 @@ export function EditorPage() {
             <button
               type="button"
               aria-label={`Копировать «${preset.title}»`}
-              onClick={() => {
-                setMessage('');
-                setSelection({
-                  key: crypto.randomUUID(),
-                  draft: { ...preset, title: `${preset.title} — копия` },
-                });
-              }}
+              disabled={saving}
+              onClick={() =>
+                openForm(`preset:${preset.id}`, {
+                  ...preset,
+                  title: `${preset.title} — копия`,
+                })
+              }
             >
               Копировать
             </button>
@@ -143,13 +190,20 @@ export function EditorPage() {
         ))}
         {catalogError && <p role="status">{catalogError}</p>}
         {songError && <p role="status">Фонотека недоступна. {songError}</p>}
-        {message && <p role="status">{message}</p>}
       </section>
       <EditGameForm
         key={selection.key}
-        draft={selection.draft}
+        fields={drafts[selection.key] ?? selection.fields}
         edited={selection.edited}
         songs={songs}
+        busy={saving}
+        status={
+          message ||
+          (drafts[selection.key] ? 'Черновик сохранён в этой вкладке.' : '')
+        }
+        titleRef={titleRef}
+        onChange={changeDraft}
+        onSaving={setSaving}
         onSaved={saved}
       />
     </div>
