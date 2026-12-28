@@ -1,18 +1,23 @@
 import { splitWordParts } from '../../shared/game/word-parts.ts';
 import type { GameQuestion } from './game-themes.ts';
+import { phraseBounds } from './question-phrase.ts';
 
 // Тот же текст, что нужен валидатору; game-themes.ts переэкспортирует его,
 // чтобы у блока-раунда и проверки не было циклического импорта значений.
 export const reorderLinesPrompt = 'Расставьте строки куплета по порядку.';
 
-// Пять заданий на одном тексте. Слова перечислены в порядке текста: ответы
-// следующих заданий скрыты за «…», чтобы текущее их не подсказывало.
+// Если в одной фразе несколько заданий, делим её между соседними ответами.
 function songRound(
   text: string,
   words: readonly string[],
   replacements: readonly string[],
 ) {
-  const parts = splitWordParts(text);
+  let offset = 0;
+  const parts = splitWordParts(text).map((part) => {
+    const start = offset;
+    offset += part.text.length;
+    return { ...part, start };
+  });
   const targets = words.map((word) => {
     const target = parts.findIndex((part) => part.text === word);
     if (target === -1) {
@@ -20,18 +25,32 @@ function songRound(
     }
     return target;
   });
-  return targets.map((target, turn) => ({
-    line: parts
-      .map((part, index) => {
-        if (index === target) {
-          return replacements[turn];
-        }
-        return targets.indexOf(index) > turn ? '…' : part.text;
-      })
-      .join(''),
-    wrongWordIndex: parts[target].wordIndex,
-    answer: words[turn],
-  }));
+  return targets.map((target, turn) => {
+    const word = parts[target];
+    const phrase = phraseBounds(text, word.start);
+    const previous = targets[turn - 1];
+    const next = targets[turn + 1];
+    const start =
+      previous !== undefined && parts[previous].start >= phrase.start
+        ? parts[Math.ceil((previous + target) / 2)].start
+        : phrase.start;
+    const end =
+      next !== undefined && parts[next].start < phrase.end
+        ? parts[Math.ceil((target + next) / 2)].start
+        : phrase.end;
+    const before = text.slice(start, word.start);
+    return {
+      line: (
+        before +
+        replacements[turn] +
+        text.slice(word.start + word.text.length, end)
+      ).trim(),
+      wrongWordIndex: splitWordParts(before).filter(
+        ({ wordIndex }) => wordIndex !== undefined,
+      ).length,
+      answer: words[turn],
+    };
+  });
 }
 
 function gapRound(text: string, words: readonly string[]): GameQuestion[] {

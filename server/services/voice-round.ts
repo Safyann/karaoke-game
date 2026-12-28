@@ -2,6 +2,7 @@ import { randomInt, randomUUID } from 'node:crypto';
 import type { GameTheme, QuestionKind } from '../models/game-themes.ts';
 import { isAudioQuestion, roundStarts } from '../models/game-themes.ts';
 import type { GameQuestion } from '../models/game-themes.ts';
+import { wordQuestionPrompt } from '../models/question-phrase.ts';
 import {
   creativeLineVoteSeconds,
   maxCreativeLineLength,
@@ -224,6 +225,7 @@ export function createVoiceRound(
 ) {
   const id = randomUUID();
   const starts = roundStarts(questions, teamCount > 0);
+  const prompts = questions.map(wordQuestionPrompt);
   const { turns } = planTeamTurns(questions, teamCount);
   let phase: RoundPhase = 'waiting';
   let questionIndex = -1;
@@ -298,9 +300,9 @@ export function createVoiceRound(
       alternatives = [],
       kind,
       line,
-      wrongWordIndex,
       artistPairs,
     } = questions[questionIndex];
+    const prompt = prompts[questionIndex];
     if (kind === 'creative-line') {
       const { counts, best } = lineVoteTotals();
       if (best > 0) {
@@ -376,8 +378,10 @@ export function createVoiceRound(
       line.split(/\r?\n/u).find((text) => text.includes('___')) ?? line;
     const sungLines =
       kind === 'sing-missing-word'
-        ? [answer, ...alternatives].map((word) =>
-            normalize(gapLine.replace('___', () => word)),
+        ? [gapLine, prompt.line].flatMap((phrase) =>
+            [answer, ...alternatives].map((word) =>
+              normalize(phrase.replace('___', () => word)),
+            ),
           )
         : [];
     for (const [playerId, submission] of answers) {
@@ -402,7 +406,8 @@ export function createVoiceRound(
             titleKeys(title).some((key) => titles.has(key)),
           ).length;
       } else if (kind === 'word-substitution') {
-        submission.wordFound = submission.selectedWord === wrongWordIndex;
+        submission.wordFound =
+          submission.selectedWord === prompt.wrongWordIndex;
         submission.replacementCorrect = matches;
         submission.points = Number(submission.wordFound) + Number(matches);
       } else {
@@ -444,7 +449,8 @@ export function createVoiceRound(
   }
 
   function judgedAnswers(): JudgedAnswer[] {
-    const { kind, line } = questions[questionIndex];
+    const { kind } = questions[questionIndex];
+    const { line } = prompts[questionIndex];
     return [...answers].flatMap(([id, submission]) => {
       const player = players.get(id);
       const { selectedWord, points = 0, judged } = submission;
@@ -1155,7 +1161,7 @@ export function createVoiceRound(
       }
       if (
         questions[questionIndex].kind === 'word-substitution' &&
-        !wordAt(questions[questionIndex].line, selectedWord)
+        !wordAt(prompts[questionIndex].line, selectedWord)
       ) {
         return false;
       }
@@ -1403,8 +1409,9 @@ export function createVoiceRound(
       if (phase === 'waiting') {
         return { ...state, phase };
       }
+      const prompt = prompts[questionIndex];
       if (phase === 'audio-ready') {
-        return { ...state, phase, line: activeQuestion.line };
+        return { ...state, phase, line: prompt.line };
       }
       const performer = performerId ? players.get(performerId) : undefined;
       const isPerformer = performerId !== undefined && playerId === performerId;
@@ -1429,7 +1436,7 @@ export function createVoiceRound(
       }
       const progress = {
         ...state,
-        line: activeQuestion.line,
+        line: prompt.line,
         deadline,
         serverTime: time,
         eligible:
@@ -1536,7 +1543,7 @@ export function createVoiceRound(
               : volumePoints(volume.heldMs(playerId), volumeDurationMs)
             : submission?.points,
         ...(activeQuestion.kind === 'word-substitution' && {
-          wrongWordIndex: activeQuestion.wrongWordIndex,
+          wrongWordIndex: prompt.wrongWordIndex,
           wordFound: submission?.wordFound,
           replacementCorrect: submission?.replacementCorrect,
         }),

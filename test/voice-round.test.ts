@@ -701,6 +701,8 @@ test('ready scenarios last 30, 45 and 60 minutes with 3 teams and 5 tasks per ro
     for (const kind of ['missing-word', 'word-substitution']) {
       const round = game.questions.filter((question) => question.kind === kind);
       for (const [index, { line }] of round.entries()) {
+        assert.doesNotMatch(line, /[\r\n]|[;:.!?]\s*[«"]?\p{L}/u);
+        assert.ok(line.trim().split(/\s+/u).length >= 2);
         const words = splitWordParts(line).map(({ text }) => text);
         for (const { answer } of round.slice(index)) {
           assert.ok(
@@ -763,10 +765,15 @@ test('singing waits for backing playback and accepts the missing word or complet
     },
   ]);
   assert.equal(round.advance('waiting', 0), true);
-  assert.equal(round.view().phase, 'audio-ready');
+  const ready = round.view();
+  assert.ok(ready.phase === 'audio-ready');
+  assert.equal(ready.line, 'под светом ___ стою.');
   assert.equal(round.submit('first', 1, 'огней'), false);
   assert.equal(round.startAudio(1), true);
-  assert.equal(round.submit('first', 1, 'огней'), true);
+  const answering = round.view('first');
+  assert.ok(answering.phase === 'answering');
+  assert.equal(answering.line, ready.line);
+  assert.equal(round.submit('first', 1, 'Под светом огней стою'), true);
   assert.equal(
     round.submit('second', 1, 'На сцене под светом огней стою'),
     true,
@@ -893,30 +900,37 @@ test('word substitution has independent points and hides the marked word before 
   const { round, players } = setup([
     {
       kind: 'word-substitution',
-      line: 'На варежку с неба упала ромашка.',
-      wrongWordIndex: 5,
+      line: 'Наступила зима. На варежку с неба упала ромашка.\nИз-за леса вышло солнце.',
+      wrongWordIndex: 7,
       answer: 'снежинка',
     },
     {
       kind: 'word-substitution',
-      line: 'Из-за леса вышло яблоко.',
-      wrongWordIndex: 3,
+      line: 'Наступила зима. На варежку с неба упала снежинка.\nИз-за леса вышло яблоко.',
+      wrongWordIndex: 11,
       answer: 'солнце',
     },
   ]);
   assert.equal(round.advance('waiting', 0), true);
-  assert.equal('wrongWordIndex' in round.view(), false);
+  const firstQuestion = round.view('first');
+  assert.ok(firstQuestion.phase === 'answering');
+  assert.equal(firstQuestion.line, 'На варежку с неба упала ромашка.');
+  assert.equal('wrongWordIndex' in firstQuestion, false);
   assert.equal(round.submit('first', 1, 'снежинка', 8), false);
   assert.equal(round.submit('first', 1, '', 5), true);
   assert.equal(round.submit('second', 1, 'Снежинка.', 4), true);
   const partial = round.view('first');
   assert.ok(partial.phase === 'revealed');
+  assert.equal(partial.line, firstQuestion.line);
   assert.equal(partial.wrongWordIndex, 5);
   assert.equal(partial.wordFound, true);
   assert.equal(partial.replacementCorrect, false);
   assert.equal(players.get('first')?.score, 1);
   assert.equal(players.get('second')?.score, 1);
   assert.equal(round.advance('revealed', 1), true);
+  const secondQuestion = round.view();
+  assert.ok(secondQuestion.phase === 'answering');
+  assert.equal(secondQuestion.line, 'Из-за леса вышло яблоко.');
   assert.equal(round.submit('first', 2, 'солнце', 3), true);
   assert.equal(round.submit('second', 2, 'луна', 1), true);
   assert.equal(round.submit('first', 2, 'солнце', 3), true);

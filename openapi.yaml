@@ -1002,7 +1002,11 @@ components:
                 description: Текст ответа или текст выбранного варианта,
               }
             selectedWord:
-              { type: integer, minimum: 0, description: Индекс слова-подмены }
+              {
+                type: integer,
+                minimum: 0,
+                description: Индекс слова в текущей фразе round.line,
+              }
             auctionAttempt:
               { type: integer, description: Номер текущей попытки в аукционе }
             bidSeconds: { type: integer, description: Ставка в аукционе секунд }
