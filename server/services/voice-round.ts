@@ -1,6 +1,7 @@
 import { randomInt, randomUUID } from 'node:crypto';
 import type { GameTheme, QuestionKind } from '../models/game-themes.ts';
 import { isAudioQuestion, roundStarts } from '../models/game-themes.ts';
+import type { GameQuestion } from '../models/game-themes.ts';
 import {
   creativeLineVoteSeconds,
   maxCreativeLineLength,
@@ -33,7 +34,7 @@ import {
   usesPerformanceScore,
   usesStagedPerformance,
 } from '../../shared/game/question-kind.ts';
-import { splitWordParts, wordAt } from '../../shared/game/word-parts.ts';
+import { wordAt } from '../../shared/game/word-parts.ts';
 import type { SongSection } from '../../shared/game/song-section.ts';
 import { planTeamTurns } from './team-turns.ts';
 import { createVolumeTracker } from './volume-tracker.ts';
@@ -75,6 +76,16 @@ interface Submission {
   points?: number;
   wordFound?: boolean;
   replacementCorrect?: boolean;
+  judged?: boolean;
+}
+
+export interface JudgedAnswer {
+  number: number;
+  name: string;
+  text: string;
+  points: number;
+  maxPoints: number;
+  judged?: boolean;
 }
 
 interface RoundPosition {
@@ -160,6 +171,10 @@ type RoundView =
       alternatives: readonly string[];
       correct?: boolean;
       points?: number;
+      /** Ответы для ручной оценки: только в снимке ведущего. */
+      answers?: readonly JudgedAnswer[];
+      /** Решение уже принято: true — засчитано, false — отклонено. */
+      judged?: boolean;
       wrongWordIndex?: number;
       wordFound?: boolean;
       replacementCorrect?: boolean;
@@ -173,22 +188,17 @@ type RoundView =
     });
 
 function normalize(answer: string) {
-  return answer
-    .toLocaleLowerCase('ru')
-    .replaceAll('ё', 'е')
-    .trim()
-    .replace(/[.!?…]+$/u, '')
-    .trimEnd()
-    .replace(/\s+/gu, ' ');
+  return wordSearchTitle(answer) || answer.trim();
 }
 
-function normalizeSungLine(line: string) {
-  return normalize(
-    splitWordParts(line)
-      .filter(({ wordIndex }) => wordIndex !== undefined)
-      .map(({ text }) => text)
-      .join(' '),
-  );
+// В фонотеке названия бывают с пометкой: «Песенка о медведях (Remastered)».
+function titleKeys(title: string) {
+  const short = title.replace(/\s*[([][^)\]]*[)\]]/gu, '');
+  return [title, short].filter((text) => text.trim()).map(normalize);
+}
+
+function isAccepted({ answer, alternatives = [] }: GameQuestion, text: string) {
+  return [answer, ...alternatives].flatMap(titleKeys).includes(normalize(text));
 }
 
 function shuffle<T>(items: T[]) {
@@ -348,22 +358,20 @@ export function createVoiceRound(
       }
       return;
     }
-    const accepted = [answer, ...alternatives].map(normalize);
     const gapLine =
       line.split(/\r?\n/u).find((text) => text.includes('___')) ?? line;
     const sungLines =
       kind === 'sing-missing-word'
         ? [answer, ...alternatives].map((word) =>
-            normalizeSungLine(gapLine.replace('___', () => word)),
+            normalize(gapLine.replace('___', () => word)),
           )
         : [];
     for (const [playerId, submission] of answers) {
       const matches =
         usesAnswerChoices(kind) || usesOrderedAnswer(kind)
           ? submission.text === answer
-          : accepted.includes(normalize(submission.text)) ||
-            (sungLines.length > 0 &&
-              sungLines.includes(normalizeSungLine(submission.text)));
+          : isAccepted(questions[questionIndex], submission.text) ||
+            sungLines.includes(normalize(submission.text));
       if (artistPairs) {
         const selected = submission.text.split(',');
         submission.points = artistPairs.filter(
@@ -376,7 +384,9 @@ export function createVoiceRound(
         );
         submission.points = answer
           .split('\n')
-          .filter((title) => titles.has(wordSearchTitle(title))).length;
+          .filter((title) =>
+            titleKeys(title).some((key) => titles.has(key)),
+          ).length;
       } else if (kind === 'word-substitution') {
         submission.wordFound = submission.selectedWord === wrongWordIndex;
         submission.replacementCorrect = matches;
@@ -389,6 +399,58 @@ export function createVoiceRound(
         player.score += submission.points;
       }
     }
+  }
+
+  // Баллы здесь выставляет механика раунда или выбор варианта, сверять текст не нужно.
+  const unjudgedKinds = new Set<QuestionKind>([
+    'word-search',
+    'artist-match',
+    'seconds-auction',
+    'music-bingo',
+    'topic-blitz',
+    'voice-volume',
+    'creative-line',
+    'hall-answer',
+    'final-wager',
+    'sing-missing-word',
+  ]);
+
+  function isTextJudged({ kind = 'missing-word' }: GameQuestion) {
+    return (
+      !unjudgedKinds.has(kind) &&
+      !usesStagedPerformance(kind) &&
+      !usesAnswerChoices(kind) &&
+      !usesOrderedAnswer(kind)
+    );
+  }
+
+  function priceOf({ award }: Submission) {
+    const { kind } = questions[questionIndex];
+    return kind === 'word-substitution' || kind === 'song-pair' ? 2 : award;
+  }
+
+  function judgedAnswers(): JudgedAnswer[] {
+    const { kind, line } = questions[questionIndex];
+    return [...answers].flatMap(([id, submission]) => {
+      const player = players.get(id);
+      const { selectedWord, points = 0, judged } = submission;
+      const text = submission.text.replaceAll('\n', ', ');
+      return player
+        ? [
+            {
+              number: player.number,
+              name: player.name,
+              text:
+                kind === 'word-substitution'
+                  ? `${wordAt(line, selectedWord)} → ${text || '—'}`
+                  : text,
+              points,
+              maxPoints: priceOf(submission),
+              judged,
+            },
+          ]
+        : [];
+    });
   }
 
   function prepareAuctionClip() {
@@ -812,6 +874,29 @@ export function createVoiceRound(
       return true;
     },
 
+    // «Засчитать» даёт полную цену ответа, «Отклонить» — ноль; прежний балл снимается.
+    judgeAnswer(playerNumber: number, question: number, counted: boolean) {
+      refreshDeadline();
+      if (
+        phase !== 'revealed' ||
+        question !== questionIndex + 1 ||
+        !isTextJudged(questions[questionIndex])
+      ) {
+        return false;
+      }
+      for (const [id, submission] of answers) {
+        const player = players.get(id);
+        if (player?.number === playerNumber) {
+          const points = counted ? priceOf(submission) : 0;
+          player.score += points - (submission.points ?? 0);
+          submission.points = points;
+          submission.judged = counted;
+          return true;
+        }
+      }
+      return false;
+    },
+
     reviewBlitz(question: number, responseId: number, accepted: boolean) {
       refreshDeadline();
       if (!blitz || phase !== 'revealed' || question !== questionIndex + 1) {
@@ -960,12 +1045,7 @@ export function createVoiceRound(
         ) {
           return false;
         }
-        const { answer, alternatives = [] } = questions[questionIndex];
-        if (
-          [answer, ...alternatives].some(
-            (title) => normalize(title) === normalize(text),
-          )
-        ) {
+        if (isAccepted(questions[questionIndex], text)) {
           player.score += 1;
           auction.declareWinner();
           reveal();
@@ -984,10 +1064,7 @@ export function createVoiceRound(
         ) {
           return false;
         }
-        const { answer, alternatives = [] } = questions[questionIndex];
-        const correct = [answer, ...alternatives].some(
-          (title) => normalize(title) === normalize(text),
-        );
+        const correct = isAccepted(questions[questionIndex], text);
         if (!wager.guess(playerId, correct)) {
           return false;
         }
@@ -1412,6 +1489,9 @@ export function createVoiceRound(
           recordingArtists: activeQuestion.recordingArtists,
         }),
         alternatives: activeQuestion.alternatives ?? [],
+        ...(playerId === undefined &&
+          isTextJudged(activeQuestion) && { answers: judgedAnswers() }),
+        judged: submission?.judged,
         correct: submission && Boolean(submission.points),
         points: wordSearch
           ? playerId && participants.has(playerId)

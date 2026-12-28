@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import type { FormEvent, Ref } from 'react';
+import type { Ref, SubmitEvent } from 'react';
 import { maxGameQuestions } from '../../../../shared/game/game-limits';
 import {
   answersAfterClip,
@@ -214,7 +214,7 @@ export function EditGameForm({
     focusItem(next?.question.id ?? remaining[0].id);
   }
 
-  async function submit(event: FormEvent<HTMLFormElement>) {
+  async function submit(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
     if (busy) {
       return;

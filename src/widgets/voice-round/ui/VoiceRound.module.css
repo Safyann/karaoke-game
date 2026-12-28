@@ -36,6 +36,20 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* Ручная оценка ответа ведущим: подпись и две кнопки в одну строку. */
+.judgeBar {
+  display: flex;
+  gap: 0.75rem;
+  align-items: baseline;
+  flex-wrap: wrap;
+}
+
+.judgeBar span {
+  flex-basis: 100%;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
 .player .heading {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;

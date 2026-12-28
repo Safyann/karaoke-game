@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import type { FormEvent } from 'react';
+import type { SubmitEvent } from 'react';
 import { joinRoom, restoreSession } from '../../../entities/room';
 import { Button, Field } from '../../../shared/ui';
 import styles from './PlayerPage.module.css';
@@ -15,7 +15,7 @@ export function PlayerPage() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
 
-  async function join(event: FormEvent<HTMLFormElement>) {
+  async function join(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
     if (busy) {
       return;

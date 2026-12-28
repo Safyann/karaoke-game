@@ -39,6 +39,7 @@ interface HostProps {
   onAdvance: () => void;
   onScorePerformance: (awarded: boolean) => void;
   onBlitzReview: (id: number, accepted: boolean) => void;
+  onJudge: (number: number, counted: boolean) => void;
   onPlayback: (step?: number) => void;
   onSkipAudio: () => void;
 }
@@ -53,6 +54,7 @@ export function HostVoiceRound({
   onAdvance,
   onScorePerformance,
   onBlitzReview,
+  onJudge,
   onPlayback,
   onSkipAudio,
 }: HostProps) {
@@ -335,6 +337,30 @@ export function HostVoiceRound({
                 Без баллов
               </Button>
             </div>
+          )}
+          {round.answers?.map(
+            ({ number, name, text, points, maxPoints, judged }) => (
+              <div key={number} className={styles.judgeBar}>
+                <span>
+                  <strong>{name}:</strong> {text}. Баллы: {points} из{' '}
+                  {maxPoints}.
+                </span>
+                <Button
+                  disabled={busy || judged === true}
+                  aria-label={`Засчитать ответ игрока «${name}»`}
+                  onClick={() => onJudge(number, true)}
+                >
+                  Засчитать
+                </Button>
+                <Button
+                  disabled={busy || judged === false}
+                  aria-label={`Отклонить ответ игрока «${name}»`}
+                  onClick={() => onJudge(number, false)}
+                >
+                  Отклонить
+                </Button>
+              </div>
+            ),
           )}
           <Button
             disabled={

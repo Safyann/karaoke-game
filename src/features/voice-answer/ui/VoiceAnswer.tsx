@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import type { FormEvent } from 'react';
+import type { SubmitEvent } from 'react';
 import { maxSungAnswerLength } from '../../../../shared/game/game-limits';
 import { Button, Field } from '../../../shared/ui';
 import styles from './VoiceAnswer.module.css';
@@ -136,7 +136,7 @@ export function VoiceAnswer({
     startListening();
   }
 
-  function confirm(event: FormEvent<HTMLFormElement>) {
+  function confirm(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!busy && microphonePhase === 'idle' && transcript.trim()) {
       onAnswer(transcript.trim());

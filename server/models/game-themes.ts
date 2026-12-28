@@ -1,12 +1,24 @@
 import {
   classicEmoji,
   festiveEmoji,
-  finaleEmoji,
-  frostyWords,
-  midnightWords,
+  holidayGaps,
+  holidayNextLines,
+  holidayParaphrases,
+  holidaySongLines,
+  holidaySubstitutions,
+  newYearGaps,
+  newYearNextLines,
+  newYearParaphrases,
+  newYearSongLines,
+  newYearSubstitutions,
   snowEmoji,
-  winterWords,
+  winterGaps,
+  winterOddLines,
+  winterSubstitutions,
+  winterThreeClues,
+  winterVerseOrder,
 } from './new-year-rounds.ts';
+export { reorderLinesPrompt } from './new-year-rounds.ts';
 import type { QuestionKind } from '../../shared/game/question-kind.ts';
 import {
   usesSongRecording,
@@ -19,8 +31,6 @@ import type { ArtistPair } from '../../shared/game/artist-match.ts';
 import type { TimelineSource } from '../../shared/game/song-timeline.ts';
 import type { SongSection } from '../../shared/game/song-section.ts';
 export type { QuestionKind } from '../../shared/game/question-kind.ts';
-
-export const reorderLinesPrompt = 'Расставьте строки куплета по порядку.';
 
 export function isAudioQuestion(kind: QuestionKind | undefined) {
   return (
@@ -99,6 +109,17 @@ export function roundStarts(
       : [],
   );
 }
+
+// Готовые сценарии собраны из блоков по пять заданий одного типа, поэтому
+// каждый раунд — минимум пять заданий, а в песенных раундах «Пропуски» и
+// «Замена слов» — куплет с припевом и пять разных пропусков или замен. В
+// каждом сценарии шесть раундов: при трёх командах каждая получает по два
+// хода, а время на ответ 60, 90 или 120 секунд даёт 30, 45 или 60 минут.
+// «Новогоднее караоке» (30 минут) — эмодзи, пропуски, замена слов, следующая
+// строка, пересказ и строка из песни; «Зимняя фонотека» (45 минут) — эмодзи,
+// пропуски, замена слов, три подсказки, лишняя строка и порядок строк;
+// «Праздничные мелодии» (60 минут) — эмодзи, пропуски, замена слов, строка из
+// песни, пересказ и следующая строка.
 
 const themes: readonly [GameTheme, ...GameTheme[]] = [
   {
@@ -199,13 +220,14 @@ const themes: readonly [GameTheme, ...GameTheme[]] = [
     title: 'Новогоднее караоке',
     category: 'Праздники',
     ready: true,
-    durationSeconds: 30,
+    durationSeconds: 60,
     questions: [
       ...classicEmoji,
-      ...winterWords,
-      ...festiveEmoji,
-      ...midnightWords,
-      ...finaleEmoji,
+      ...newYearGaps,
+      ...newYearSubstitutions,
+      ...newYearNextLines,
+      ...newYearParaphrases,
+      ...newYearSongLines,
     ],
   },
   {
@@ -213,14 +235,14 @@ const themes: readonly [GameTheme, ...GameTheme[]] = [
     title: 'Зимняя фонотека',
     category: 'Праздники',
     ready: true,
-    durationSeconds: 30,
+    durationSeconds: 90,
     questions: [
-      ...midnightWords,
-      ...festiveEmoji,
-      ...winterWords,
       ...snowEmoji,
-      ...frostyWords,
-      ...finaleEmoji,
+      ...winterGaps,
+      ...winterSubstitutions,
+      ...winterThreeClues,
+      ...winterOddLines,
+      ...winterVerseOrder,
     ],
   },
   {
@@ -228,15 +250,14 @@ const themes: readonly [GameTheme, ...GameTheme[]] = [
     title: 'Праздничные мелодии',
     category: 'Праздники',
     ready: true,
-    durationSeconds: 30,
+    durationSeconds: 120,
     questions: [
-      ...snowEmoji,
-      ...frostyWords,
-      ...classicEmoji,
-      ...midnightWords,
       ...festiveEmoji,
-      ...winterWords,
-      ...finaleEmoji,
+      ...holidayGaps,
+      ...holidaySubstitutions,
+      ...holidaySongLines,
+      ...holidayParaphrases,
+      ...holidayNextLines,
     ],
   },
 ];

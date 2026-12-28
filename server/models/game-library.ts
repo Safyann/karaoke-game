@@ -1079,6 +1079,10 @@ export async function readGame(id: string): Promise<SavedGame | null> {
     if (isMissing(error)) {
       return null;
     }
+    if (error instanceof SyntaxError) {
+      console.error(`Повреждён файл игры ${id}: ${error.message}`);
+      return null;
+    }
     throw error;
   }
 }
@@ -1118,12 +1122,13 @@ export async function loadPresets(): Promise<readonly GameTheme[]> {
         ]
       : [];
   });
+  let nextSong = 0;
   return gamePresets.map((game) => {
     if (!game.ready || !audio.length) {
       return game;
     }
     const finaleStart = roundStarts(game.questions).at(-1);
-    if (!finaleStart) {
+    if (!finaleStart || audio.length < game.questions.length - finaleStart) {
       return game;
     }
     const [firstQuestion, ...remainingQuestions] = game.questions;
@@ -1132,7 +1137,9 @@ export async function loadPresets(): Promise<readonly GameTheme[]> {
       questions: [
         firstQuestion,
         ...remainingQuestions.slice(0, finaleStart - 1),
-        ...audio.slice(0, 3),
+        ...game.questions
+          .slice(finaleStart)
+          .map(() => audio[nextSong++ % audio.length]),
       ],
     };
   });

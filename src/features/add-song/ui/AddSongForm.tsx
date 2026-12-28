@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import type { ChangeEvent, FormEvent } from 'react';
+import type { ChangeEvent, SubmitEvent } from 'react';
 import { newYearPlaylist, saveSong } from '../../../entities/song';
 import type { Song } from '../../../entities/song';
 import { Button, Field } from '../../../shared/ui';
@@ -49,7 +49,7 @@ export function AddSongForm({ onSaved }: { onSaved: (song: Song) => void }) {
     }
   }
 
-  async function submit(event: FormEvent<HTMLFormElement>) {
+  async function submit(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
     if (busy) {
       return;

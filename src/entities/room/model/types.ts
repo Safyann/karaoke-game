@@ -105,6 +105,17 @@ export type Round =
       alternatives: string[];
       correct?: boolean;
       points?: number;
+      /** Ответы для ручной оценки: только в снимке ведущего. */
+      answers?: readonly {
+        number: number;
+        name: string;
+        text: string;
+        points: number;
+        maxPoints: number;
+        judged?: boolean;
+      }[];
+      /** Решение уже принято: true — засчитано, false — отклонено. */
+      judged?: boolean;
       wrongWordIndex?: number;
       wordFound?: boolean;
       replacementCorrect?: boolean;

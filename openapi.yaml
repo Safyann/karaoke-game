@@ -349,6 +349,77 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
+  /api/rooms/{code}/judge:
+    parameters: [{ $ref: '#/components/parameters/RoomCode' }]
+    post:
+      tags: [Управление игрой]
+      summary: Засчитать или отклонить ответ
+      operationId: judgeAnswer
+      description: >-
+        Ручная оценка вместо сверки строк: «Засчитать» даёт цену задания
+        (maxPoints из round.answers), «Отклонить» — ноль. Доступно в revealed там, где балл
+        выдаёт сверка текста ответа.
+      security: [{ HostSession: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/JudgeAnswer' }
+      responses:
+        '200': { $ref: '#/components/responses/HostRoom' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /api/rooms/{code}/remove-player:
+    parameters: [{ $ref: '#/components/parameters/RoomCode' }]
+    post:
+      tags: [Управление игрой]
+      summary: Удалить игрока
+      operationId: removePlayer
+      description: Доступно до старта, после раскрытия задания и в итогах. Последнего игрока команды во время игры удалить нельзя.
+      security: [{ HostSession: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [number]
+              properties:
+                number: { type: integer, minimum: 1 }
+      responses:
+        '200': { $ref: '#/components/responses/HostRoom' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /api/rooms/{code}/close:
+    parameters: [{ $ref: '#/components/parameters/RoomCode' }]
+    post:
+      tags: [Управление игрой]
+      summary: Закрыть комнату
+      operationId: closeRoom
+      description: Игроки выходят, счёт не сохраняется.
+      security: [{ HostSession: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        '200':
+          description: Комната закрыта
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [ok]
+                properties:
+                  ok: { type: boolean }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
   /api/rooms/{code}/answer:
     parameters: [{ $ref: '#/components/parameters/RoomCode' }]
     post:
@@ -737,6 +808,24 @@ components:
         submitted: { type: boolean }
         answer:
           { type: string, description: Ответ виден после раскрытия задания }
+        answers:
+          type: array
+          description: 'Ответы для ручной оценки. Только в снимке ведущего'
+          items:
+            type: object
+            required: [number, name, text, points, maxPoints]
+            properties:
+              number: { type: integer, description: 'Номер игрока' }
+              name: { type: string }
+              text: { type: string }
+              points: { type: integer }
+              maxPoints: { type: integer }
+              judged: { type: boolean }
+        judged:
+          {
+            type: boolean,
+            description: 'Решение ведущего об ответе этого игрока: true — засчитано, false — отклонено',
+          }
       additionalProperties: true
     HostRoom:
       type: object
@@ -862,6 +951,19 @@ components:
           properties:
             responseId: { type: integer }
             accepted: { type: boolean }
+    JudgeAnswer:
+      allOf:
+        - $ref: '#/components/schemas/RoundAction'
+        - type: object
+          required: [answerFor, counted]
+          properties:
+            answerFor:
+              { type: integer, description: 'Номер игрока из round.answers' }
+            counted:
+              {
+                type: boolean,
+                description: 'true — засчитать (даёт цену задания), false — отклонить',
+              }
     PlayerAnswer:
       description: Добавьте к roundId и question поля действия, доступного в текущем задании.
       allOf:

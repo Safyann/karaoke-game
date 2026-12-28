@@ -6,6 +6,7 @@ import {
   defaultTheme,
   describePresets,
   gamePresets,
+  roundStarts,
 } from '../server/models/game-themes.ts';
 import { validateGame } from '../server/models/game-library.ts';
 import { planTeamTurns } from '../server/services/team-turns.ts';
@@ -13,6 +14,7 @@ import {
   areWordSearchNeighbors,
   wordSearchTitle,
 } from '../shared/game/word-search.ts';
+import { splitWordParts } from '../shared/game/word-parts.ts';
 import type { GameTheme } from '../server/models/game-themes.ts';
 
 function setup(questions = defaultTheme.questions) {
@@ -526,7 +528,135 @@ test('odd-line questions preserve the verse order and only score the extra line'
   assert.equal(players.get('second')?.score, 0);
 });
 
-test('ready scenarios contain 5, 6 and 7 rounds and can be copied into the editor', async () => {
+test('the host sees every typed answer and can credit or reject each one', () => {
+  const { round, players } = setup([
+    { kind: 'emoji-song', line: '5️⃣ ⏱️', answer: 'Пять минут' },
+    {
+      kind: 'song-common',
+      line: 'Что объединяет «Пять минут» и «Три белых коня»?',
+      answer: 'Обе — новогодние',
+      choices: ['Обе — новогодние', 'Обе — детские', 'Обе — лирические'],
+    },
+  ]);
+  const hostAnswers = () => {
+    const view = round.view();
+    return view.phase === 'revealed' ? view.answers : undefined;
+  };
+  assert.equal(round.advance('waiting', 0), true);
+  assert.equal(round.submit('first', 1, 'Пять минит'), true);
+  assert.equal(round.submit('second', 1, 'Пять минут'), true);
+  assert.deepEqual(hostAnswers(), [
+    {
+      number: 1,
+      name: 'Лена',
+      text: 'Пять минит',
+      points: 0,
+      maxPoints: 2,
+      judged: undefined,
+    },
+    {
+      number: 2,
+      name: 'Саша',
+      text: 'Пять минут',
+      points: 2,
+      maxPoints: 2,
+      judged: undefined,
+    },
+  ]);
+  const own = round.view('first');
+  assert.equal(own.phase === 'revealed' && own.answers, undefined);
+
+  // Повторное решение не удваивает счёт.
+  assert.equal(round.judgeAnswer(1, 1, true), true);
+  assert.equal(round.judgeAnswer(1, 1, true), true);
+  assert.equal(players.get('first')?.score, 2);
+  assert.equal(round.judgeAnswer(2, 1, false), true);
+  assert.equal(players.get('second')?.score, 0);
+  const credited = round.view('first');
+  assert.equal(credited.phase === 'revealed' && credited.judged, true);
+  assert.equal(round.judgeAnswer(1, 2, true), false);
+  assert.equal(round.judgeAnswer(3, 1, true), false);
+
+  // Выбор из вариантов ведущий не пересматривает.
+  assert.equal(round.advance('revealed', 1), true);
+  assert.equal(round.submit('first', 2, 'Обе — детские'), true);
+  assert.equal(round.submit('second', 2, 'Обе — новогодние'), true);
+  assert.equal(hostAnswers(), undefined);
+  assert.equal(round.judgeAnswer(1, 2, true), false);
+});
+
+test('crediting a word substitution gives both points', () => {
+  const { round, players } = setup([
+    {
+      kind: 'word-substitution',
+      line: 'Три чёрных коня',
+      wrongWordIndex: 1,
+      answer: 'белых',
+    },
+  ]);
+  assert.equal(round.advance('waiting', 0), true);
+  assert.equal(round.submit('first', 1, 'белых', 1), true);
+  assert.equal(round.submit('second', 1, 'белы', 1), true);
+  const view = round.view();
+  assert.equal(
+    view.phase === 'revealed' && view.answers?.[1].text,
+    'чёрных → белы',
+  );
+  assert.equal(round.judgeAnswer(1, 1, true), true);
+  assert.equal(round.judgeAnswer(2, 1, true), true);
+  assert.equal(players.get('first')?.score, 2);
+  assert.equal(players.get('second')?.score, 2);
+});
+
+test('punctuation, apostrophes and a note in brackets do not spoil a correct title', () => {
+  for (const [answer, text, score] of [
+    ['Ой, мороз, мороз', 'ой мороз мороз', 1],
+    [
+      "Rockin' Around the Christmas Tree",
+      'Rockin’ around the Christmas tree',
+      1,
+    ],
+    ['Зима-холода', 'Зима холода', 1],
+    ['Песенка о медведях (Remastered)', 'Песенка о медведях', 1],
+    ['Песенка о медведях (Remastered)', 'Песенка о зайцах', 0],
+    ['(Remix)', '!!!', 0],
+  ] as const) {
+    const { round, players } = setup([
+      { kind: 'missing-word', line: '___', answer },
+    ]);
+    assert.equal(round.advance('waiting', 0), true);
+    assert.equal(round.submit('first', 1, text), true);
+    assert.equal(round.submit('second', 1, 'мимо'), true);
+    assert.equal(players.get('first')?.score, score, text);
+  }
+});
+
+test('a judged answer belongs to the whole team in a team turn', () => {
+  const players = new Map<string, Player>([
+    ['first', { number: 1, name: 'Лена', score: 0, team: 1 }],
+    ['second', { number: 2, name: 'Саша', score: 0, team: 1 }],
+    ['third', { number: 3, name: 'Ника', score: 0, team: 2 }],
+  ]);
+  const round = createVoiceRound(
+    players,
+    [{ kind: 'emoji-song', line: '✉️ 🎅', answer: 'Письмо Санте' }],
+    () => 0,
+    30,
+    2,
+  );
+  assert.equal(round.advance('waiting', 0), true);
+  assert.equal(round.submit('first', 1, 'Письмо Санта'), true);
+  assert.equal(round.judgeAnswer(1, 1, true), true);
+  for (const id of ['first', 'second']) {
+    const view = round.view(id);
+    assert.equal(view.phase === 'revealed' && view.points, 2);
+    assert.equal(view.phase === 'revealed' && view.judged, true);
+  }
+  assert.equal(players.get('first')?.score, 2);
+  assert.equal(players.get('second')?.score, 0);
+});
+
+test('ready scenarios last 30, 45 and 60 minutes with 3 teams and 5 tasks per round', async () => {
   const readyGames = gamePresets.filter(({ ready }) => ready);
   assert.deepEqual(
     describePresets(readyGames).map(
@@ -534,14 +664,68 @@ test('ready scenarios contain 5, 6 and 7 rounds and can be copied into the edito
         roundCount,
         questionCount,
         durationSeconds,
+        (questionCount * durationSeconds) / 60,
       ],
     ),
     [
-      [5, 15, 30],
-      [6, 18, 30],
-      [7, 21, 30],
+      [6, 30, 60, 30],
+      [6, 30, 90, 45],
+      [6, 30, 120, 60],
     ],
   );
+  // Задания не повторяются: у сценариев нет общей пары «строка + ответ», и внутри
+  // каждого ни одного задания дважды. Раунды внутри сценария тоже разного типа.
+  const keys = readyGames.map((game) =>
+    game.questions.map(({ line, answer }) => `${line}·${answer}`),
+  );
+  for (const game of readyGames) {
+    const starts = roundStarts(game.questions);
+    const kinds = starts.map(
+      (start) => game.questions[start].kind ?? 'missing-word',
+    );
+    assert.equal(
+      new Set(kinds).size,
+      kinds.length,
+      `тип раунда повторяется в «${game.title}»`,
+    );
+    assert.ok(
+      starts.every(
+        (start, index) =>
+          (starts[index + 1] ?? game.questions.length) - start === 5,
+      ),
+      `в каждом раунде «${game.title}» должно быть 5 заданий`,
+    );
+    assert.deepEqual(planTeamTurns(game.questions, 3), {
+      turns: [1, 2, 3, 1, 2, 3],
+    });
+    for (const kind of ['missing-word', 'word-substitution']) {
+      const round = game.questions.filter((question) => question.kind === kind);
+      for (const [index, { line }] of round.entries()) {
+        const words = splitWordParts(line).map(({ text }) => text);
+        for (const { answer } of round.slice(index)) {
+          assert.ok(
+            !words.includes(answer),
+            `задание ${index + 1} в «${game.title}» подсказывает «${answer}»`,
+          );
+        }
+      }
+    }
+  }
+  for (const [index, set] of keys.entries()) {
+    assert.equal(
+      new Set(set).size,
+      set.length,
+      `повтор задания в «${readyGames[index].title}»`,
+    );
+    for (const other of keys.slice(0, index)) {
+      const shared = set.filter((key) => other.includes(key));
+      assert.deepEqual(
+        shared,
+        [],
+        `«${readyGames[index].title}» и другой сценарий`,
+      );
+    }
+  }
   for (const game of readyGames) {
     const draft = await validateGame({ ...game });
     assert.equal(draft.questions.length, game.questions.length);
@@ -564,7 +748,7 @@ test('ready scenarios contain 5, 6 and 7 rounds and can be copied into the edito
       }
       phase = 'revealed';
     }
-    assert.equal(rounds.size, draft.questions.length / 3);
+    assert.equal(rounds.size, 6);
     assert.equal(round.advance('revealed', draft.questions.length), true);
     assert.equal(round.view().phase, 'finished');
   }

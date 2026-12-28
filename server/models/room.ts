@@ -36,6 +36,9 @@ export function createRoomState() {
       };
       return room;
     },
+    close() {
+      room = undefined;
+    },
     refreshTheme(theme: GameTheme) {
       if (
         room?.theme.id === theme.id &&
@@ -95,9 +98,44 @@ export function playerView(room: Room, playerId: string, player: Player) {
   return {
     player,
     round,
+    // Ключ карты — X-Player-Id, то есть доступ игрока: в снимки он не попадает.
     players: [...room.players.values()],
     themeTitle: room.theme.title,
   };
+}
+
+// До старта номера и команды распределяются заново. Во время игры счёт ушедшего
+// переходит напарнику: счёт команды — сумма счетов её игроков.
+export function removePlayer(room: Room, number: number) {
+  const entry = [...room.players].find(
+    ([, player]) => player.number === number,
+  );
+  if (!entry) {
+    return 'Игрок уже вышел из комнаты.';
+  }
+  const [id, player] = entry;
+  const { phase } = room.round.view();
+  if (phase === 'waiting') {
+    room.players.delete(id);
+    [...room.players.values()].forEach((left, index) => {
+      left.number = index + 1;
+    });
+    setRoomTeamCount(room, room.teamCount);
+    return;
+  }
+  if (phase === 'audio-ready' || phase === 'answering') {
+    return 'Удалите игрока, когда задание закончится.';
+  }
+  if (player.team) {
+    const teammate = [...room.players.values()].find(
+      (other) => other !== player && other.team === player.team,
+    );
+    if (!teammate) {
+      return 'Это последний игрок команды.';
+    }
+    teammate.score += player.score;
+  }
+  room.players.delete(id);
 }
 
 export function setRoomTheme(room: Room, theme: GameTheme) {

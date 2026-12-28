@@ -44,6 +44,8 @@ export function createRequestHandler(
   const roomState = createRoomState();
   const access = createHostAccess(publicHost);
   const roomNetwork = { ...network, publicOrigin: publicHost?.origin };
+  // Публичный адрес всегда HTTPS: если сервер сам работает по HTTP, перед ним прокси.
+  app.set('trust proxy', publicHost && network.protocol === 'http' ? 1 : false);
   app.disable('x-powered-by');
   app.enable('case sensitive routing');
   app.enable('strict routing');
