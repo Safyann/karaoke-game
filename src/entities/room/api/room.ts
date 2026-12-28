@@ -62,6 +62,16 @@ export async function controlRoundAudio(
   );
 }
 
+export async function finishRoundOrGame(
+  code: string,
+  { id, question }: Round,
+  scope: 'round' | 'game',
+) {
+  return request<HostRoom>(`/api/rooms/${code}/finish`, {
+    body: { roundId: id, question, scope },
+  });
+}
+
 export async function reviewBlitz(
   code: string,
   round: Round,

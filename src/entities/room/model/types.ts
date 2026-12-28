@@ -90,7 +90,7 @@ interface ActiveQuestion extends BaseRound {
 }
 
 export type Round =
-  | (BaseRound & { phase: 'waiting' | 'finished' })
+  | (BaseRound & { phase: 'waiting' | 'round-ended' | 'finished' })
   | (BaseRound & { phase: 'audio-ready'; line: string })
   | (ActiveQuestion & {
       phase: 'answering';

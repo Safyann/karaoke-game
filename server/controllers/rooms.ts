@@ -199,6 +199,7 @@ export function roomNotFound(response: Response) {
 
 type RoundAction =
   | 'advance'
+  | 'finish'
   | 'answer'
   | 'volume'
   | 'theme'
@@ -277,6 +278,19 @@ export function roundAction(action: RoundAction, { canManage }: HostAccess) {
     }
     if (data.roundId !== currentRoom.round.id) {
       return json(response, 409, { error: 'Игра уже изменилась.' });
+    }
+    if (action === 'finish') {
+      const { scope, question } = data;
+      if (
+        (scope !== 'round' && scope !== 'game') ||
+        typeof question !== 'number'
+      ) {
+        return json(response, 400, { error: 'Укажите раунд или игру.' });
+      }
+      if (!currentRoom.round.finish(scope, question)) {
+        return json(response, 409, { error: 'Игра уже изменилась.' });
+      }
+      return json(response, 200, roomView(currentRoom));
     }
     if (action === 'volume') {
       if (
@@ -361,7 +375,7 @@ export function roundAction(action: RoundAction, { canManage }: HostAccess) {
     }
     if (action === 'advance') {
       const round = currentRoom.round.view();
-      const nextQuestion = currentRoom.theme.questions[round.question];
+      const nextQuestion = currentRoom.round.nextQuestion();
       const nextKind = nextQuestion?.kind;
       if (
         nextKind === 'hall-answer' &&
@@ -454,7 +468,9 @@ export function roundAction(action: RoundAction, { canManage }: HostAccess) {
         }
       }
       if (
-        (data.phase !== 'waiting' && data.phase !== 'revealed') ||
+        (data.phase !== 'waiting' &&
+          data.phase !== 'revealed' &&
+          data.phase !== 'round-ended') ||
         typeof data.question !== 'number' ||
         !currentRoom.round.advance(data.phase, data.question)
       ) {

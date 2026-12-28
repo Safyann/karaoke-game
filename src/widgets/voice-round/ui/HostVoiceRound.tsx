@@ -101,11 +101,25 @@ export function HostVoiceRound({
     if (
       round.phase === 'audio-ready' ||
       round.phase === 'answering' ||
+      round.phase === 'round-ended' ||
       round.phase === 'finished'
     ) {
       heading.current?.focus();
     }
   }, [round.phase, round.question]);
+
+  if (round.phase === 'round-ended') {
+    return (
+      <section className={styles.stage} aria-labelledby="round-title">
+        <h1 id="round-title" ref={heading} tabIndex={-1}>
+          Раунд завершён
+        </h1>
+        <Button onClick={onAdvance} disabled={busy}>
+          Следующий раунд
+        </Button>
+      </section>
+    );
+  }
 
   return (
     <section className={styles.stage} aria-labelledby="round-title">

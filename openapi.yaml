@@ -258,6 +258,25 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
+  /api/rooms/{code}/finish:
+    parameters: [{ $ref: '#/components/parameters/RoomCode' }]
+    post:
+      tags: [Управление игрой]
+      summary: Досрочно завершить раунд или игру
+      description: Начисленные баллы и игроки сохраняются. После round-ended следующий раунд запускается через advance.
+      operationId: finishRoundOrGame
+      security: [{ HostSession: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RoundFinish' }
+      responses:
+        '200': { $ref: '#/components/responses/HostRoom' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
   /api/rooms/{code}/play-audio:
     parameters: [{ $ref: '#/components/parameters/RoomCode' }]
     post:
@@ -773,7 +792,7 @@ components:
         player: { $ref: '#/components/schemas/Player' }
     RoundPhase:
       type: string
-      enum: [waiting, audio-ready, answering, revealed, finished]
+      enum: [waiting, audio-ready, answering, revealed, round-ended, finished]
     Round:
       type: object
       description: Поля механик, подсказок и раскрытого ответа зависят от фазы, задания и роли.
@@ -928,8 +947,15 @@ components:
         - type: object
           required: [phase]
           properties:
-            phase: { $ref: '#/components/schemas/RoundPhase' }
+            phase: { type: string, enum: [waiting, revealed, round-ended] }
       example: { roundId: Вставьте round.id, question: 0, phase: waiting }
+    RoundFinish:
+      allOf:
+        - $ref: '#/components/schemas/RoundAction'
+        - type: object
+          required: [scope]
+          properties:
+            scope: { type: string, enum: [round, game] }
     RoundAudio:
       allOf:
         - $ref: '#/components/schemas/RoundAction'

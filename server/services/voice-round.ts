@@ -65,7 +65,14 @@ export interface Player {
 }
 
 type RoundPhase =
-  'waiting' | 'audio-ready' | 'answering' | 'revealed' | 'finished';
+  | 'waiting'
+  | 'audio-ready'
+  | 'answering'
+  | 'revealed'
+  | 'round-ended'
+  | 'finished';
+
+type AdvancePhase = 'waiting' | 'revealed' | 'round-ended';
 
 const emotionVotes = ['Удалось', 'Не удалось'] as const;
 
@@ -158,7 +165,7 @@ interface QuestionProgress extends RoundPosition {
 }
 
 type RoundView =
-  | (RoundPosition & { phase: 'waiting' | 'finished' })
+  | (RoundPosition & { phase: 'waiting' | 'round-ended' | 'finished' })
   | (RoundPosition & { phase: 'audio-ready'; line: string })
   | (QuestionProgress & {
       phase: 'answering';
@@ -247,6 +254,13 @@ export function createVoiceRound(
 
   function currentRoundNumber() {
     return starts.filter((start) => start <= Math.max(0, questionIndex)).length;
+  }
+
+  function nextQuestionIndex() {
+    if (phase === 'round-ended') {
+      return starts[currentRoundNumber()] ?? questions.length;
+    }
+    return questionIndex + 1;
   }
 
   function emotionVoteTotals() {
@@ -583,37 +597,53 @@ export function createVoiceRound(
 
   return {
     id,
-    advance(expectedPhase: 'waiting' | 'revealed', expectedQuestion: number) {
+    nextQuestion: () => questions[nextQuestionIndex()],
+    finish(scope: 'round' | 'game', expectedQuestion: number) {
+      if (
+        phase === 'waiting' ||
+        phase === 'finished' ||
+        expectedQuestion !== questionIndex + 1
+      ) {
+        return false;
+      }
+      if (scope === 'game') {
+        phase = 'finished';
+        return true;
+      }
+      if (phase === 'round-ended') {
+        return false;
+      }
+      phase =
+        starts[currentRoundNumber()] === undefined ? 'finished' : 'round-ended';
+      return true;
+    },
+    advance(expectedPhase: AdvancePhase, expectedQuestion: number) {
       refreshDeadline();
       if (phase !== expectedPhase || questionIndex + 1 !== expectedQuestion) {
         return false;
       }
       if (
         players.size === 0 ||
-        (blitz?.pending ?? 0) > 0 ||
-        (usesPerformanceScore(questions[questionIndex]?.kind) &&
-          performanceSingers &&
-          performanceAwarded === undefined)
+        (phase === 'revealed' &&
+          ((blitz?.pending ?? 0) > 0 ||
+            (usesPerformanceScore(questions[questionIndex]?.kind) &&
+              performanceSingers &&
+              performanceAwarded === undefined)))
       ) {
         return false;
       }
-      if (
-        (usesLivePerformer(questions[questionIndex + 1]?.kind) ||
-          questions[questionIndex + 1]?.kind === 'sing-emotion' ||
-          questions[questionIndex + 1]?.kind === 'creative-line') &&
-        players.size < 2
-      ) {
-        return false;
-      }
-      if (questionIndex === questions.length - 1) {
+      const nextIndex = nextQuestionIndex();
+      const next = questions[nextIndex];
+      if (!next) {
         phase = 'finished';
         return true;
       }
-      const next = questions[questionIndex + 1];
       if (
-        next.kind === 'hall-answer' &&
-        !next.hallVoteCounts &&
-        players.size < 2
+        players.size < 2 &&
+        (usesLivePerformer(next.kind) ||
+          next.kind === 'sing-emotion' ||
+          next.kind === 'creative-line' ||
+          (next.kind === 'hall-answer' && !next.hallVoteCounts))
       ) {
         return false;
       }
@@ -625,7 +655,7 @@ export function createVoiceRound(
         return false;
       }
       if (usesStagedPerformance(next.kind)) {
-        const team = turns[starts.indexOf(questionIndex + 1)];
+        const team = turns[starts.indexOf(nextIndex)];
         const candidates = [...players].filter(
           ([, player]) => !team || player.team === team,
         );
@@ -643,7 +673,7 @@ export function createVoiceRound(
         performanceSingers = undefined;
       }
       performanceAwarded = undefined;
-      questionIndex += 1;
+      questionIndex = nextIndex;
       auction = nextAuction;
       wager =
         next.kind === 'final-wager' ? createFinalWager(players) : undefined;
@@ -1216,19 +1246,33 @@ export function createVoiceRound(
       const time = now();
       refreshDeadline(time);
       const activeQuestion = questions[Math.max(questionIndex, 0)];
+      const roundNumber = currentRoundNumber();
+      const start = starts[roundNumber - 1];
+      const end = starts[roundNumber] ?? questions.length;
+      const position = {
+        id,
+        total: questions.length,
+        question: questionIndex + 1,
+        kind: activeQuestion.kind ?? 'missing-word',
+        roundNumber,
+        roundCount: starts.length,
+        roundQuestion: questionIndex < 0 ? 0 : questionIndex - start + 1,
+        roundQuestionCount: end - start,
+        roundEnd: phase === 'round-ended' || questionIndex + 1 === end,
+      };
+      if (phase === 'round-ended' || phase === 'finished') {
+        return { ...position, phase };
+      }
       const isVolume = activeQuestion.kind === 'voice-volume';
       const volumeDurationMs =
         ((activeQuestion.audioEndSeconds ?? durationSeconds) -
           (activeQuestion.audioStartSeconds ?? 0)) *
         1000;
-      const roundNumber = currentRoundNumber();
       const isCreativeLine = activeQuestion.kind === 'creative-line';
       const activeTeam =
         isCreativeLine || auction || bingo || blitz || hall || wager
           ? undefined
           : turns[roundNumber - 1];
-      const start = starts[roundNumber - 1];
-      const end = starts[roundNumber] ?? questions.length;
       const [firstSinger, secondSinger] = performanceSingers ?? [];
       const isEmotion = activeQuestion.kind === 'sing-emotion';
       const emotion: RoundPosition['emotion'] =
@@ -1330,12 +1374,10 @@ export function createVoiceRound(
       }
       const wagerView = wager?.view(playerId);
       const state = {
+        ...position,
         ...(wagerView && { wager: wagerView }),
         ...(hall && {
-          hall: hall.view(
-            playerId,
-            phase === 'revealed' || phase === 'finished',
-          ),
+          hall: hall.view(playerId, phase === 'revealed'),
         }),
         ...(activeQuestion.kind === 'hall-answer' &&
           !activeQuestion.hallVoteCounts && {
@@ -1348,15 +1390,6 @@ export function createVoiceRound(
         ...(emotion && { emotion }),
         ...(freeze && { freeze }),
         ...(relay && { relay }),
-        id,
-        total: questions.length,
-        question: questionIndex + 1,
-        kind: activeQuestion.kind ?? 'missing-word',
-        roundNumber,
-        roundCount: starts.length,
-        roundQuestion: questionIndex < 0 ? 0 : questionIndex - start + 1,
-        roundQuestionCount: end - start,
-        roundEnd: questionIndex + 1 === end,
         ...(activeTeam && { activeTeam }),
         ...(isVolume && { volumeDurationMs }),
         ...(activeQuestion.songSection && {
@@ -1367,7 +1400,7 @@ export function createVoiceRound(
           clipIndex: bingo?.clipIndex ?? clipIndex,
         }),
       };
-      if (phase === 'waiting' || phase === 'finished') {
+      if (phase === 'waiting') {
         return { ...state, phase };
       }
       if (phase === 'audio-ready') {

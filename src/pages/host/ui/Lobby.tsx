@@ -7,6 +7,7 @@ import {
   chooseTheme,
   closeRoom,
   controlRoundAudio,
+  finishRoundOrGame,
   judgeAnswer,
   readHostRoom,
   removePlayer,
@@ -41,11 +42,26 @@ export function Lobby({
     read,
   );
   const room = snapshot ?? initialRoom;
+  const { phase, roundNumber, roundCount } = room.round;
+  const canFinishGame = phase !== 'waiting' && phase !== 'finished';
+  const canFinishRound =
+    canFinishGame &&
+    phase !== 'round-ended' &&
+    (roundNumber ?? 1) < (roundCount ?? 1);
   const advance = () => {
     void mutate(() => advanceRound(code, room.round));
   };
   const selectTheme = (id: string) => {
     void mutate(() => chooseTheme(code, id));
+  };
+  const finish = (scope: 'round' | 'game') => {
+    const message =
+      scope === 'round'
+        ? 'Завершить раунд? Оставшиеся задания будут пропущены, начисленные баллы сохранятся.'
+        : 'Завершить игру и показать итоги с уже начисленными баллами?';
+    if (window.confirm(message)) {
+      void mutate(() => finishRoundOrGame(code, room.round, scope));
+    }
   };
   const close = () => {
     if (!window.confirm('Закрыть комнату? Игроки выйдут, счёт пропадёт.')) {
@@ -204,6 +220,7 @@ export function Lobby({
       )}
       {(room.round.phase === 'waiting' ||
         room.round.phase === 'finished' ||
+        room.round.phase === 'round-ended' ||
         (room.round.phase === 'revealed' &&
           room.round.roundEnd &&
           !room.round.blitz?.pending)) && (
@@ -225,9 +242,29 @@ export function Lobby({
           </Button>
         </div>
       )}
-      <div className={styles.stage}>
+      <div className={`${styles.stage} ${styles.roomActions}`}>
+        {canFinishRound && (
+          <button
+            className={styles.roomAction}
+            type="button"
+            disabled={busy}
+            onClick={() => finish('round')}
+          >
+            Завершить раунд
+          </button>
+        )}
+        {canFinishGame && (
+          <button
+            className={styles.roomAction}
+            type="button"
+            disabled={busy}
+            onClick={() => finish('game')}
+          >
+            Завершить игру
+          </button>
+        )}
         <button
-          className={styles.closeRoom}
+          className={styles.roomAction}
           type="button"
           disabled={busy}
           onClick={close}

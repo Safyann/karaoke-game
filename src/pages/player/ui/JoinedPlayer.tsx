@@ -42,6 +42,7 @@ export function JoinedPlayer({
   const showRoster =
     phase === 'waiting' ||
     phase === 'finished' ||
+    phase === 'round-ended' ||
     (phase === 'revealed' &&
       snapshot?.round.roundEnd &&
       !snapshot.round.blitz?.pending);

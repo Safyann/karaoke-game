@@ -4,6 +4,7 @@ export {
   chooseTheme,
   closeRoom,
   controlRoundAudio,
+  finishRoundOrGame,
   judgeAnswer,
   removePlayer,
   scorePerformance,

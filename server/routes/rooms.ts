@@ -58,6 +58,10 @@ export function createRoomRoutes(
     withRoom(roundAction('advance', access)),
   );
   routes.post(
+    /^\/api\/rooms\/(\d{6})\/finish$/,
+    withRoom(roundAction('finish', access)),
+  );
+  routes.post(
     /^\/api\/rooms\/(\d{6})\/answer$/,
     withRoom(roundAction('answer', access)),
   );

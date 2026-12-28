@@ -20,7 +20,8 @@ export function RoomRoster({
 }: RoomRosterProps) {
   const finished = phase === 'finished';
   const showScores = phase !== 'waiting';
-  const intermission = phase === 'revealed' && roundEnd;
+  const intermission =
+    phase === 'round-ended' || (phase === 'revealed' && roundEnd);
   const teamScores = new Map<number, number>();
   for (const { team, score } of players) {
     if (team) {

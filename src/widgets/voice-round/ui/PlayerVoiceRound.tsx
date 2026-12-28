@@ -72,6 +72,9 @@ export function PlayerVoiceRound({
   if (round.phase === 'waiting') {
     return <p>Ждём начала раунда.</p>;
   }
+  if (round.phase === 'round-ended') {
+    return <p role="status">Раунд завершён. Ждём начала следующего.</p>;
+  }
   const choosingWord =
     round.kind === 'word-substitution' &&
     round.phase === 'answering' &&

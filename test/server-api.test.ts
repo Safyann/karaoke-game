@@ -227,6 +227,16 @@ test('public host sessions protect controls and use the canonical origin for gue
   );
   assert.equal(
     (
+      await guestPost(
+        roomPath + '/finish',
+        { roundId: round.id, question: 1, scope: 'game' },
+        playerId,
+      )
+    ).status,
+    403,
+  );
+  assert.equal(
+    (
       await hostPost(
         roomPath + '/advance',
         advance,
@@ -697,6 +707,153 @@ test('reordered lines accept a full permutation over HTTP and score the exact or
   assert.equal(result.round.answer, correctOrder);
   assert.equal(result.player.score, 1);
   assert.equal(result.players.find(({ name }) => name === 'Саша')?.score, 0);
+});
+
+test('the host can end a round or game early without closing the room or changing recorded scores', async (context) => {
+  const game = await saveGame(
+    await validateGame({
+      title: 'Досрочное завершение',
+      category: 'Тест',
+      durationSeconds: 30,
+      questions: [
+        { kind: 'emoji-song', line: '🌙 🌃', answer: 'Луна' },
+        { kind: 'emoji-song', line: '⭐ 🔭', answer: 'Звезда' },
+        { kind: 'emoji-song', line: '☀️ 🌅', answer: 'Солнце' },
+        { kind: 'missing-word', line: 'В темноте горел ___', answer: 'фонарь' },
+      ],
+    }),
+  );
+  assert.ok(game);
+  const origin = await openServer(context);
+  const post = postAt(origin);
+  const created = await post('/api/host', {});
+  const { code } = (await created.json()) as { code: string };
+  const roomPath = `/api/rooms/${code}`;
+  const firstPlayer = 'a'.repeat(32);
+  const secondPlayer = 'b'.repeat(32);
+  for (const [playerId, name] of [
+    [firstPlayer, 'Ника'],
+    [secondPlayer, 'Саша'],
+  ]) {
+    assert.equal(
+      (await post(roomPath + '/join', { playerId, name })).status,
+      201,
+    );
+  }
+
+  const selected = await post(roomPath + '/theme', { themeId: game.id });
+  const { round } = (await selected.json()) as { round: { id: string } };
+  const roundId = round.id;
+  assert.equal(
+    (
+      await post(roomPath + '/advance', {
+        roundId,
+        phase: 'waiting',
+        question: 0,
+      })
+    ).status,
+    200,
+  );
+  assert.equal(
+    (
+      await post(
+        roomPath + '/answer',
+        { roundId, question: 1, answer: 'Луна' },
+        firstPlayer,
+      )
+    ).status,
+    200,
+  );
+  assert.equal(
+    (
+      await post(
+        roomPath + '/answer',
+        { roundId, question: 1, answer: 'Комета' },
+        secondPlayer,
+      )
+    ).status,
+    200,
+  );
+  assert.equal(
+    (
+      await post(roomPath + '/advance', {
+        roundId,
+        phase: 'revealed',
+        question: 1,
+      })
+    ).status,
+    200,
+  );
+  assert.equal(
+    (
+      await post(
+        roomPath + '/answer',
+        { roundId, question: 2, answer: 'Звезда' },
+        firstPlayer,
+      )
+    ).status,
+    200,
+  );
+
+  const endRound = { roundId, question: 2, scope: 'round' };
+  assert.equal(
+    (await post(roomPath + '/finish', { ...endRound, question: 1 })).status,
+    409,
+  );
+  const ended = await post(roomPath + '/finish', endRound);
+  assert.equal(ended.status, 200);
+  const intermission = (await ended.json()) as {
+    round: { phase: string; roundEnd: boolean };
+    players: { score: number }[];
+  };
+  assert.equal(intermission.round.phase, 'round-ended');
+  assert.equal(intermission.round.roundEnd, true);
+  assert.deepEqual(
+    intermission.players.map(({ score }) => score),
+    [2, 0],
+  );
+  assert.equal((await post(roomPath + '/finish', endRound)).status, 409);
+  assert.equal(
+    (
+      await post(
+        roomPath + '/answer',
+        { roundId, question: 2, answer: 'Звезда' },
+        secondPlayer,
+      )
+    ).status,
+    409,
+  );
+
+  const next = await post(roomPath + '/advance', {
+    roundId,
+    question: 2,
+    phase: 'round-ended',
+  });
+  assert.equal(next.status, 200);
+  const nextSnapshot = (await next.json()) as {
+    round: { phase: string; question: number; roundNumber: number };
+  };
+  assert.equal(nextSnapshot.round.phase, 'answering');
+  assert.equal(nextSnapshot.round.question, 4);
+  assert.equal(nextSnapshot.round.roundNumber, 2);
+
+  const finish = await post(roomPath + '/finish', {
+    roundId,
+    question: 4,
+    scope: 'game',
+  });
+  assert.equal(finish.status, 200);
+  const playerView = await fetch(origin + roomPath, {
+    headers: { 'X-Player-Id': firstPlayer },
+  });
+  assert.equal(playerView.status, 200);
+  const final = (await playerView.json()) as {
+    player: { score: number };
+    round: { phase: string; answer?: string };
+  };
+  assert.equal(final.round.phase, 'finished');
+  assert.equal(final.round.answer, undefined);
+  assert.equal(final.player.score, 2);
 });
 
 test('the host can credit or reject a text answer over HTTP', async (context) => {
