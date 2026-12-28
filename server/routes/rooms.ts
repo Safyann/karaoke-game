@@ -8,14 +8,20 @@ import {
 } from '../controllers/rooms.ts';
 import type { RoomNetwork } from '../controllers/rooms.ts';
 import { json } from '../helpers/http.ts';
-import { isHost, requireHost } from '../middlewares/access.ts';
+import type { HostAccess } from '../middlewares/access.ts';
 import type { Room, RoomState } from '../models/room.ts';
 
-export function createRoomRoutes(roomState: RoomState, network: RoomNetwork) {
+export function createRoomRoutes(
+  roomState: RoomState,
+  network: RoomNetwork,
+  access: HostAccess,
+) {
   const routes = Router({ caseSensitive: true, strict: true });
+  const { isHost, requireHost } = access;
   const { getHost, openRoom, getRoom, getQr } = createRoomController(
     roomState,
     network,
+    access,
   );
 
   function withRoom(
@@ -47,33 +53,39 @@ export function createRoomRoutes(roomState: RoomState, network: RoomNetwork) {
   );
   routes.post(
     /^\/api\/rooms\/(\d{6})\/advance$/,
-    withRoom(roundAction('advance')),
+    withRoom(roundAction('advance', access)),
   );
   routes.post(
     /^\/api\/rooms\/(\d{6})\/answer$/,
-    withRoom(roundAction('answer')),
+    withRoom(roundAction('answer', access)),
   );
   routes.post(
     /^\/api\/rooms\/(\d{6})\/volume$/,
-    withRoom(roundAction('volume')),
+    withRoom(roundAction('volume', access)),
   );
-  routes.post(/^\/api\/rooms\/(\d{6})\/theme$/, withRoom(roundAction('theme')));
-  routes.post(/^\/api\/rooms\/(\d{6})\/mode$/, withRoom(roundAction('mode')));
+  routes.post(
+    /^\/api\/rooms\/(\d{6})\/theme$/,
+    withRoom(roundAction('theme', access)),
+  );
+  routes.post(
+    /^\/api\/rooms\/(\d{6})\/mode$/,
+    withRoom(roundAction('mode', access)),
+  );
   routes.post(
     /^\/api\/rooms\/(\d{6})\/play-audio$/,
-    withRoom(roundAction('play-audio')),
+    withRoom(roundAction('play-audio', access)),
   );
   routes.post(
     /^\/api\/rooms\/(\d{6})\/skip-audio$/,
-    withRoom(roundAction('skip-audio')),
+    withRoom(roundAction('skip-audio', access)),
   );
   routes.post(
     /^\/api\/rooms\/(\d{6})\/(?:score-relay|score-performance)$/,
-    withRoom(roundAction('score-performance')),
+    withRoom(roundAction('score-performance', access)),
   );
   routes.post(
     /^\/api\/rooms\/(\d{6})\/review-blitz$/,
-    withRoom(roundAction('review-blitz')),
+    withRoom(roundAction('review-blitz', access)),
   );
   routes.use('/api/rooms', (_request, response) => roomNotFound(response));
   return routes;

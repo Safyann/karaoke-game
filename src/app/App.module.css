@@ -40,12 +40,21 @@
   font-size: 0.875rem;
 }
 
-.navLink a {
+.navLink a,
+.navLink button {
   display: inline-flex;
   align-items: center;
   min-height: 2rem;
   color: var(--muted);
   text-underline-offset: 0.3em;
+}
+
+.navLink button {
+  border: 0;
+  background: none;
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
 }
 
 .navLink a[aria-current='page'] {

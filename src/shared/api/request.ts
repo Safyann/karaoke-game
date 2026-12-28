@@ -22,7 +22,7 @@ export async function request<T>(
       signal,
     });
   } catch {
-    throw new Error('Нет связи с комнатой. Проверь подключение к Wi-Fi.');
+    throw new Error('Нет связи с сервером. Проверьте подключение к сети.');
   }
   if (!response.ok) {
     const data: { error?: string } = await response.json().catch(() => ({}));

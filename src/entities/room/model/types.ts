@@ -136,6 +136,7 @@ export interface HostSettings {
   room: HostRoom | null;
   networkAddresses: { name: string; address: string }[];
   preferredAddress?: string;
+  publicOrigin?: string;
   port: number;
   protocol: 'http' | 'https';
   themes: GameTheme[];

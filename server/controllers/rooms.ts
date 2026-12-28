@@ -12,6 +12,7 @@ import {
 } from '../../shared/game/song-clip.ts';
 import { timelineSize } from '../../shared/game/song-timeline.ts';
 import { usesLivePerformer } from '../../shared/game/question-kind.ts';
+import { roomInviteUrl } from '../../shared/game/room-invite.ts';
 import { defaultTheme, describePresets } from '../models/game-themes.ts';
 import { maxRoomPlayers, teamForPosition } from '../../shared/game/teams.ts';
 import { planTeamTurns } from '../services/team-turns.ts';
@@ -21,7 +22,7 @@ import {
   readGame,
 } from '../models/game-library.ts';
 import { json, readJson } from '../helpers/http.ts';
-import { isHost } from '../middlewares/access.ts';
+import type { HostAccess } from '../middlewares/access.ts';
 import {
   playerView,
   roomView,
@@ -34,6 +35,7 @@ export interface RoomNetwork {
   protocol: 'http' | 'https';
   networkAddresses: { name: string; address: string }[];
   preferredAddress?: { name: string; address: string };
+  publicOrigin?: string;
   listeningPort: () => number;
 }
 
@@ -77,15 +79,23 @@ export async function joinRoom(
 
 export function createRoomController(
   roomState: RoomState,
-  { protocol, networkAddresses, preferredAddress, listeningPort }: RoomNetwork,
+  {
+    protocol,
+    networkAddresses,
+    preferredAddress,
+    publicOrigin,
+    listeningPort,
+  }: RoomNetwork,
+  { isHost }: HostAccess,
 ) {
   async function getHost(_request: Request, response: Response) {
     const room = roomState.current();
     const presets = await loadPresets();
     return json(response, 200, {
       room: room ? roomView(room) : null,
-      networkAddresses,
-      preferredAddress: preferredAddress?.address,
+      networkAddresses: publicOrigin ? [] : networkAddresses,
+      preferredAddress: publicOrigin ? undefined : preferredAddress?.address,
+      publicOrigin,
       port: listeningPort(),
       protocol,
       themes: await listGameOptions(presets),
@@ -137,18 +147,23 @@ export function createRoomController(
     response: Response,
     currentRoom: Room,
   ) {
-    const searchParams = new URL(request.originalUrl, 'http://localhost')
-      .searchParams;
-    const address = searchParams.get('address');
-    if (!networkAddresses.some((network) => network.address === address)) {
-      return json(response, 400, { error: 'Выбери сетевой адрес компьютера.' });
+    let origin = publicOrigin;
+    if (!origin) {
+      const { address } = request.query;
+      if (!networkAddresses.some((network) => network.address === address))
+        return json(response, 400, {
+          error: 'Выбери сетевой адрес компьютера.',
+        });
+      origin = `${protocol}://${address}:${listeningPort()}`;
     }
-    const url = `${protocol}://${address}:${listeningPort()}/join?room=${currentRoom.code}`;
-    const image = await QRCode.toBuffer(url, {
-      width: 512,
-      margin: 4,
-      errorCorrectionLevel: 'M',
-    });
+    const image = await QRCode.toBuffer(
+      roomInviteUrl(origin, currentRoom.code),
+      {
+        width: 512,
+        margin: 4,
+        errorCorrectionLevel: 'M',
+      },
+    );
     response.writeHead(200, { 'Content-Type': 'image/png' });
     return response.end(image);
   }
@@ -173,12 +188,12 @@ type RoundAction =
   | 'score-performance'
   | 'review-blitz';
 
-export function roundAction(action: RoundAction) {
+export function roundAction(action: RoundAction, { canManage }: HostAccess) {
   return async (request: Request, response: Response, currentRoom: Room) => {
     const playerId = request.get('x-player-id');
     const player = playerId ? currentRoom.players.get(playerId) : undefined;
     const playerAction = action === 'answer' || action === 'volume';
-    if (playerAction ? !player : !isHost(request)) {
+    if (playerAction ? !player : !canManage(request)) {
       return json(response, 403, { error: 'Действие недоступно.' });
     }
     let data;

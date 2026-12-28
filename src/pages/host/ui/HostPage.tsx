@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { maxRoomPlayers } from '../../../../shared/game/teams';
 import { usesLivePerformer } from '../../../../shared/game/question-kind';
+import { roomInviteUrl } from '../../../../shared/game/room-invite';
 import {
   advanceRound,
   chooseTeamCount,
@@ -21,8 +22,15 @@ import styles from './HostPage.module.css';
 
 function Invite({ code, settings }: { code: string; settings: HostSettings }) {
   const [address, setAddress] = useState(settings.preferredAddress ?? '');
-  const [failedAddress, setFailedAddress] = useState('');
-  const url = `${settings.protocol}://${address}:${settings.port}/join`;
+  const [failed, setFailed] = useState(false);
+  const origin =
+    settings.publicOrigin ||
+    (address && `${settings.protocol}://${address}:${settings.port}`);
+  const url = origin && roomInviteUrl(origin, code);
+  const qrPath = `/api/rooms/${code}/qr`;
+  const qrUrl = settings.publicOrigin
+    ? qrPath
+    : `${qrPath}?address=${encodeURIComponent(address)}`;
   return (
     <section className={styles.invite} aria-labelledby="invite-title">
       <div className={styles.details}>
@@ -31,7 +39,7 @@ function Invite({ code, settings }: { code: string; settings: HostSettings }) {
           <span>Код комнаты</span>
           <strong id="room-code">{code}</strong>
         </div>
-        {address ? (
+        {url ? (
           <p>
             <a href={url}>{url}</a>
           </p>
@@ -44,7 +52,7 @@ function Invite({ code, settings }: { code: string; settings: HostSettings }) {
             <select
               value={address}
               onChange={(event) => {
-                setFailedAddress('');
+                setFailed(false);
                 setAddress(event.currentTarget.value);
               }}
             >
@@ -56,21 +64,21 @@ function Invite({ code, settings }: { code: string; settings: HostSettings }) {
             </select>
           </label>
         )}
-        {failedAddress && (
+        {failed && (
           <p role="status">
             QR-код недоступен. Используйте адрес и код комнаты.
           </p>
         )}
       </div>
-      {address && failedAddress !== address && (
+      {url && !failed && (
         <img
           id="qr"
           className={styles.qr}
           alt="QR-код для входа в комнату"
           width="512"
           height="512"
-          src={`/api/rooms/${code}/qr?address=${encodeURIComponent(address)}`}
-          onError={() => setFailedAddress(address)}
+          src={qrUrl}
+          onError={() => setFailed(true)}
         />
       )}
     </section>

@@ -7,10 +7,14 @@ import {
   uploadSong,
 } from '../controllers/library.ts';
 import { json } from '../helpers/http.ts';
-import { requireHost } from '../middlewares/access.ts';
+import type { RoomNetwork } from '../controllers/rooms.ts';
+import type { HostAccess } from '../middlewares/access.ts';
 import { notFound } from '../middlewares/http.ts';
 
-export function createLibraryRoutes(protocol: 'http' | 'https') {
+export function createLibraryRoutes(
+  { protocol, publicOrigin }: RoomNetwork,
+  { requireHost }: HostAccess,
+) {
   const routes = Router({ caseSensitive: true, strict: true });
 
   routes.use(
@@ -21,8 +25,8 @@ export function createLibraryRoutes(protocol: 'http' | 'https') {
   routes.post(
     '/api/library',
     (request, response, next) => {
-      if (request.headers.origin === `${protocol}://${request.headers.host}`)
-        return next();
+      const origin = publicOrigin ?? `${protocol}://${request.headers.host}`;
+      if (request.headers.origin === origin) return next();
       return json(response, 403, {
         error: 'Откройте форму загрузки из фонотеки.',
       });

@@ -3,8 +3,10 @@ import { createServer } from 'node:http';
 import { createServer as createHttpsServer } from 'node:https';
 import { networkInterfaces } from 'node:os';
 import { createRequestHandler } from './app.ts';
+import { readPublicHost } from './middlewares/access.ts';
 
 const port = Number(process.env.PORT ?? 3000);
+const publicHost = readPublicHost(process.env);
 const { HTTPS_CERT_FILE: certFile, HTTPS_KEY_FILE: keyFile } = process.env;
 if (Boolean(certFile) !== Boolean(keyFile))
   throw new Error('Укажите оба файла HTTPS.');
@@ -22,12 +24,15 @@ const preferredAddress =
   networkAddresses.find(({ name }) =>
     /wi-?fi|wireless|беспровод/i.test(name),
   ) ?? networkAddresses[0];
-const serve = createRequestHandler({
-  protocol,
-  networkAddresses,
-  preferredAddress,
-  listeningPort,
-});
+const serve = createRequestHandler(
+  {
+    protocol,
+    networkAddresses,
+    preferredAddress,
+    listeningPort,
+  },
+  publicHost,
+);
 
 const serverOptions = { requestTimeout: 120000, headersTimeout: 10000 };
 const server =
@@ -50,6 +55,11 @@ function listeningPort() {
 }
 
 server.listen(port, '0.0.0.0', () => {
+  if (publicHost) {
+    console.log(`Экран ведущего: ${publicHost.origin}`);
+    console.log(`Вход с телефона: ${publicHost.origin}/join`);
+    return;
+  }
   const actualPort = listeningPort();
   console.log(`Экран ведущего: ${protocol}://127.0.0.1:${actualPort}`);
   if (preferredAddress)

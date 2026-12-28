@@ -1,7 +1,7 @@
 import { raw, Router } from 'express';
 import { getGames, writeGame } from '../controllers/games.ts';
 import { json } from '../helpers/http.ts';
-import { requireHost } from '../middlewares/access.ts';
+import type { HostAccess } from '../middlewares/access.ts';
 import {
   gameImageTypes,
   maxGameImageBytes,
@@ -10,7 +10,10 @@ import {
 } from '../models/game-images.ts';
 import type { RoomState } from '../models/room.ts';
 
-export function createGameRoutes(roomState: RoomState) {
+export function createGameRoutes(
+  roomState: RoomState,
+  { requireHost }: HostAccess,
+) {
   const routes = Router({ caseSensitive: true, strict: true });
   const parseImage = raw({
     type: gameImageTypes,

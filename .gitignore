@@ -3,3 +3,13 @@ dist/
 data/
 /music/
 graphify-out/
+
+# Local secrets and TLS key material
+.env
+.env.*
+!.env.example
+.npmrc
+*.pem
+*.key
+*.pfx
+*.p12

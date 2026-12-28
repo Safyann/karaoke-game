@@ -1,8 +1,9 @@
 import express from 'express';
-import type { Request, Response } from 'express';
+import type { Response } from 'express';
 import { readFile } from 'node:fs/promises';
 import { json } from './helpers/http.ts';
-import { requireHost } from './middlewares/access.ts';
+import { createHostAccess } from './middlewares/access.ts';
+import type { PublicHost } from './middlewares/access.ts';
 import {
   handleError,
   notFound,
@@ -20,32 +21,55 @@ const assetTypes = new Map([
   ['png', 'image/png'],
 ]);
 
-async function serveClient(_request: Request, response: Response) {
+async function serveClient(
+  response: Response,
+  page: 'host' | 'join' | 'login' | 'library' | 'editor',
+  canSignOut = false,
+) {
   const content = await readFile(
     new URL('../dist/index.html', import.meta.url),
+    'utf8',
   );
   response.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
-  response.end(content);
+  const attributes = `data-page="${page}"${canSignOut ? ' data-can-sign-out' : ''}`;
+  response.end(content.replace('id="root"', `id="root" ${attributes}`));
 }
 
-export function createRequestHandler(network: RoomNetwork) {
+export function createRequestHandler(
+  network: RoomNetwork,
+  publicHost?: PublicHost,
+) {
   const app = express();
   const roomState = createRoomState();
+  const access = createHostAccess(publicHost);
+  const roomNetwork = { ...network, publicOrigin: publicHost?.origin };
   app.disable('x-powered-by');
   app.enable('case sensitive routing');
   app.enable('strict routing');
   app.use(setResponseHeaders);
-  app.use(createLibraryRoutes(network.protocol));
-  app.use(createGameRoutes(roomState));
-  app.use(createRoomRoutes(roomState, network));
+  if (publicHost) {
+    app.post('/api/host/login', access.login);
+    app.post('/api/host/logout', access.logout);
+  }
+  app.use(createLibraryRoutes(roomNetwork, access));
+  app.use(createGameRoutes(roomState, access));
+  app.use(createRoomRoutes(roomState, roomNetwork, access));
 
   app.get('/favicon.ico', (_request, response) => response.status(204).end());
-  app.get(['/', '/join'], serveClient);
-  app.get(
-    ['/library', '/editor'],
-    requireHost('Страница не найдена.', 404),
-    serveClient,
-  );
+  app.get('/', (request, response) => {
+    if (access.isHost(request))
+      return serveClient(response, 'host', !!publicHost);
+    return serveClient(response, publicHost ? 'login' : 'join');
+  });
+  app.get('/join', (_request, response) => serveClient(response, 'join'));
+  for (const page of ['library', 'editor'] as const) {
+    app.get(`/${page}`, (request, response, next) => {
+      if (access.isHost(request))
+        return serveClient(response, page, !!publicHost);
+      if (publicHost) return response.redirect('/');
+      return notFound(request, response, next);
+    });
+  }
   app.get(/^\/assets\/([\w-]+\.(js|css|png))$/, async (request, response) => {
     const fileName = request.params[0];
     const extension = request.params[1];

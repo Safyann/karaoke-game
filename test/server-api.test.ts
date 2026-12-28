@@ -6,6 +6,9 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test, { after } from 'node:test';
 import type { TestContext } from 'node:test';
+import QRCode from 'qrcode';
+import type { PublicHost } from '../server/middlewares/access.ts';
+import { readPublicHost } from '../server/middlewares/access.ts';
 
 const temporaryGames = await mkdtemp(join(tmpdir(), 'karaoke-test-games-'));
 process.env.KARAOKE_GAMES_DIR = temporaryGames;
@@ -17,13 +20,16 @@ const { saveGame, validateGame } =
 const { saveSong } = await import('../server/models/song-library.ts');
 after(() => rm(temporaryGames, { recursive: true, force: true }));
 
-async function openServer(context: TestContext) {
+async function openServer(context: TestContext, publicHost?: PublicHost) {
   const server = createServer(
-    createRequestHandler({
-      protocol: 'http',
-      networkAddresses: [{ name: 'Wi-Fi', address: '127.0.0.1' }],
-      listeningPort,
-    }),
+    createRequestHandler(
+      {
+        protocol: 'http',
+        networkAddresses: [{ name: 'Wi-Fi', address: '127.0.0.1' }],
+        listeningPort,
+      },
+      publicHost,
+    ),
   );
   function listeningPort() {
     const address = server.address();
@@ -98,6 +104,154 @@ test('HTTP handler shares a room between host, player and QR while keeping isola
     games.presets.some(({ id }: { id: string }) => id === 'new-year-party'),
   );
   assert.equal((await fetch(origin + '/api/library')).status, 200);
+});
+
+test('public host sessions protect controls and use the canonical origin for guest invitations', async (context) => {
+  const publicHost = readPublicHost({
+    KARAOKE_PUBLIC_ORIGIN: 'https://karaoke.example/',
+    KARAOKE_HOST_PASSWORD: 'host password used in tests',
+  });
+  assert.ok(publicHost);
+  const allowedOrigin = publicHost.origin;
+  const origin = await openServer(context, publicHost);
+  const guestPost = postAt(origin);
+  assert.equal((await guestPost('/api/host', {})).status, 403);
+  assert.equal((await fetch(origin + '/api/games')).status, 403);
+  assert.equal((await fetch(origin + '/api/library')).status, 403);
+
+  function hostPost(
+    path: string,
+    data: object,
+    cookie?: string,
+    source = allowedOrigin,
+  ) {
+    return fetch(origin + path, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Origin: source,
+        ...(cookie && { Cookie: cookie }),
+      },
+      body: JSON.stringify(data),
+      redirect: 'manual',
+    });
+  }
+
+  const loginPath = '/api/host/login';
+  const credentials = { password: publicHost.password };
+  assert.equal((await guestPost(loginPath, credentials)).status, 403);
+  assert.equal((await hostPost(loginPath, { password: 'wrong' })).status, 401);
+  const login = await hostPost(loginPath, credentials);
+  assert.equal(login.status, 200);
+  const sessionCookie = login.headers.get('set-cookie');
+  assert.ok(sessionCookie);
+  assert.match(sessionCookie, /^__Host-karaoke-host=[a-f0-9]{64};/);
+  assert.match(sessionCookie, /; Secure(?:;|$)/);
+  assert.match(sessionCookie, /; HttpOnly(?:;|$)/);
+  assert.match(sessionCookie, /; SameSite=Strict(?:;|$)/);
+  const cookie = sessionCookie.split(';')[0];
+
+  assert.equal(
+    (await hostPost('/api/host', {}, cookie, 'https://other.example')).status,
+    403,
+  );
+  const create = await hostPost('/api/host', {}, cookie);
+  assert.equal(create.status, 200);
+  const { code, round } = (await create.json()) as {
+    code: string;
+    round: { id: string };
+  };
+  const roomPath = `/api/rooms/${code}`;
+
+  const settings = await fetch(origin + '/api/host', {
+    headers: { Cookie: cookie },
+  });
+  const { publicOrigin, networkAddresses } = (await settings.json()) as {
+    publicOrigin: string;
+    networkAddresses: unknown[];
+  };
+  assert.equal(publicOrigin, publicHost.origin);
+  assert.deepEqual(networkAddresses, []);
+  const qrPath = roomPath + '/qr?address=192.168.1.1';
+  assert.equal((await fetch(origin + qrPath)).status, 404);
+  const qr = await fetch(origin + qrPath, {
+    headers: {
+      Cookie: cookie,
+      'X-Forwarded-Host': 'other.example',
+      'X-Forwarded-Proto': 'http',
+    },
+  });
+  assert.equal(qr.headers.get('content-type'), 'image/png');
+  assert.deepEqual(
+    Buffer.from(await qr.arrayBuffer()),
+    await QRCode.toBuffer(`${publicHost.origin}/join?room=${code}`, {
+      width: 512,
+      margin: 4,
+      errorCorrectionLevel: 'M',
+    }),
+  );
+  const playerId = 'c'.repeat(32);
+  assert.equal(
+    (await guestPost(roomPath + '/join', { name: 'Ника', playerId })).status,
+    201,
+  );
+  const advance = { roundId: round.id, phase: 'waiting', question: 0 };
+  assert.equal(
+    (await guestPost(roomPath + '/advance', advance, playerId)).status,
+    403,
+  );
+  assert.equal(
+    (
+      await hostPost(
+        roomPath + '/advance',
+        advance,
+        cookie,
+        'https://other.example',
+      )
+    ).status,
+    403,
+  );
+  assert.equal(
+    (await hostPost(roomPath + '/advance', advance, cookie)).status,
+    200,
+  );
+  assert.equal((await hostPost('/api/host/logout', {}, cookie)).status, 303);
+  assert.equal(
+    (await fetch(origin + '/api/host', { headers: { Cookie: cookie } })).status,
+    403,
+  );
+
+  for (let attempt = 0; attempt < 10; attempt++) {
+    assert.equal(
+      (await hostPost(loginPath, { password: 'wrong' })).status,
+      401,
+    );
+  }
+  const blocked = await hostPost(loginPath, credentials);
+  assert.equal(blocked.status, 429);
+  assert.ok(Number(blocked.headers.get('retry-after')) > 0);
+});
+
+test('public host configuration requires an HTTPS origin and a password together', () => {
+  assert.equal(readPublicHost({}), undefined);
+  assert.throws(
+    () => readPublicHost({ KARAOKE_PUBLIC_ORIGIN: 'https://karaoke.example' }),
+    /KARAOKE_HOST_PASSWORD/,
+  );
+  for (const origin of [
+    'http://karaoke.example',
+    'https://karaoke.example/path',
+    'https://user@karaoke.example',
+  ]) {
+    assert.throws(
+      () =>
+        readPublicHost({
+          KARAOKE_PUBLIC_ORIGIN: origin,
+          KARAOKE_HOST_PASSWORD: 'host password used in tests',
+        }),
+      /KARAOKE_PUBLIC_ORIGIN/,
+    );
+  }
 });
 
 test('decade questions derive three choices from the release year and validate the track', async () => {
