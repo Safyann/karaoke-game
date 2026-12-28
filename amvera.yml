@@ -1,0 +1,11 @@
+meta:
+  environment: node
+  toolchain:
+    name: npm
+    version: 24
+build:
+  additionalCommands: npm run build
+run:
+  command: env KARAOKE_LIBRARY_DIR=/data/library KARAOKE_GAMES_DIR=/data/games KARAOKE_GAME_IMAGES_DIR=/data/game-images npm start
+  containerPort: 3000
+  persistenceMount: /data

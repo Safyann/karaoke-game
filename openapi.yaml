@@ -1,0 +1,1029 @@
+openapi: 3.0.3
+info:
+  title: HTTP API караоке-игры
+  version: 0.1.0
+  description: |
+    В публичном режиме выполните POST /api/host/login через Try it out.
+    Браузер отправит Origin и сохранит защищённую cookie ведущего для следующих
+    запросов к этому же HTTPS-адресу. В режиме Wi-Fi доступ ведущего определяется
+    локальным подключением с компьютера, на котором запущен сервер.
+    Для проверки игрока задайте собственный playerId при входе и используйте
+    его в X-Player-Id. При чтении комнаты этот заголовок имеет приоритет над cookie.
+servers:
+  - url: /
+    description: Текущий сервер игры
+tags:
+  - name: Ведущий
+  - name: Комнаты
+  - name: Управление игрой
+  - name: Игрок
+  - name: Редактор
+  - name: Фонотека
+
+paths:
+  /api/host/login:
+    post:
+      tags: [Ведущий]
+      summary: Войти как ведущий
+      operationId: loginHost
+      description: Доступно в публичном режиме. Для прогона используйте пароль тестового сервера.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [password]
+              properties:
+                password: { type: string, format: password }
+            example: { password: Введите пароль тестового сервера }
+      responses:
+        '200':
+          description: Вход выполнен
+          headers:
+            Set-Cookie:
+              description: Защищённая cookie ведущего со сроком действия 12 часов
+              schema: { type: string }
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [ok]
+                properties:
+                  ok: { type: boolean, enum: [true] }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401':
+          description: Неверный пароль ведущего
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429':
+          description: Превышен лимит попыток
+          headers:
+            Retry-After:
+              description: Сколько секунд ждать до следующей попытки
+              schema: { type: integer, minimum: 1 }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+  /api/host/logout:
+    post:
+      tags: [Ведущий]
+      summary: Выйти из сессии ведущего
+      operationId: logoutHost
+      description: В публичном режиме удаляет текущую сессию и очищает cookie. Браузер следует перенаправлению на страницу входа.
+      responses:
+        '303':
+          description: Сессия закрыта
+          headers:
+            Location:
+              schema: { type: string, example: / }
+            Set-Cookie:
+              description: Очистка cookie ведущего
+              schema: { type: string }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /api/host:
+    get:
+      tags: [Ведущий]
+      summary: Получить настройки и текущую комнату
+      operationId: getHost
+      security: [{ HostSession: [] }]
+      responses:
+        '200':
+          description: Настройки ведущего
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/HostSettings' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+    post:
+      tags: [Ведущий]
+      summary: Создать или получить текущую комнату
+      operationId: createRoom
+      description: Передайте пустой объект для игры по умолчанию. В одном процессе может быть одна комната.
+      security: [{ HostSession: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                presetId:
+                  type: string
+                  description: Идентификатор из списка presets в GET /api/host
+            example: {}
+      responses:
+        '200': { $ref: '#/components/responses/HostRoom' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /api/rooms/{code}:
+    parameters: [{ $ref: '#/components/parameters/RoomCode' }]
+    get:
+      tags: [Комнаты]
+      summary: Получить состояние комнаты
+      operationId: getRoom
+      description: Передайте X-Player-Id для снимка игрока. С сессией ведущего возвращается полный снимок. Гостю возвращается код.
+      security: [{ PlayerId: [] }, { HostSession: [] }, {}]
+      parameters:
+        - $ref: '#/components/parameters/OptionalPlayerId'
+      responses:
+        '200':
+          description: Снимок для текущей роли
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: '#/components/schemas/HostRoom'
+                  - $ref: '#/components/schemas/PlayerRoom'
+                  - type: object
+                    required: [code]
+                    additionalProperties: false
+                    properties:
+                      code: { $ref: '#/components/schemas/RoomCode' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /api/rooms/{code}/join:
+    parameters: [{ $ref: '#/components/parameters/RoomCode' }]
+    post:
+      tags: [Комнаты, Игрок]
+      summary: Подключить игрока
+      operationId: joinRoom
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, playerId]
+              properties:
+                name:
+                  type: string
+                  description: От 1 до 24 символов после удаления крайних пробелов
+                playerId: { $ref: '#/components/schemas/PlayerId' }
+            example:
+              {
+                name: Тестовый игрок,
+                playerId: '0123456789abcdef0123456789abcdef',
+              }
+      responses:
+        '200':
+          description: Игрок с этим идентификатором уже в комнате
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/JoinedPlayer' }
+        '201':
+          description: Игрок подключён
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/JoinedPlayer' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /api/rooms/{code}/qr:
+    parameters: [{ $ref: '#/components/parameters/RoomCode' }]
+    get:
+      tags: [Комнаты, Ведущий]
+      summary: Получить QR-код приглашения
+      operationId: getRoomQr
+      security: [{ HostSession: [] }]
+      parameters:
+        - name: address
+          in: query
+          description: В режиме Wi-Fi укажите IPv4 из networkAddresses. В публичном режиме используется настроенный HTTPS-адрес.
+          schema: { type: string, format: ipv4 }
+      responses:
+        '200':
+          description: PNG со ссылкой /join?room=<код>
+          content:
+            image/png:
+              schema: { $ref: '#/components/schemas/Binary' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /api/rooms/{code}/theme:
+    parameters: [{ $ref: '#/components/parameters/RoomCode' }]
+    post:
+      tags: [Управление игрой]
+      summary: Выбрать сценарий
+      operationId: selectTheme
+      security: [{ HostSession: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ThemeSelection' }
+      responses:
+        '200': { $ref: '#/components/responses/HostRoom' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /api/rooms/{code}/mode:
+    parameters: [{ $ref: '#/components/parameters/RoomCode' }]
+    post:
+      tags: [Управление игрой]
+      summary: Изменить число команд
+      operationId: setTeamCount
+      security: [{ HostSession: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/TeamSelection' }
+      responses:
+        '200': { $ref: '#/components/responses/HostRoom' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /api/rooms/{code}/advance:
+    parameters: [{ $ref: '#/components/parameters/RoomCode' }]
+    post:
+      tags: [Управление игрой]
+      summary: Перейти к следующему этапу
+      operationId: advanceRound
+      security: [{ HostSession: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RoundAdvance' }
+      responses:
+        '200': { $ref: '#/components/responses/HostRoom' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /api/rooms/{code}/play-audio:
+    parameters: [{ $ref: '#/components/parameters/RoomCode' }]
+    post:
+      tags: [Управление игрой]
+      summary: Подтвердить воспроизведение аудио
+      operationId: playRoundAudio
+      security: [{ HostSession: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RoundAudio' }
+      responses:
+        '200': { $ref: '#/components/responses/HostRoom' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /api/rooms/{code}/skip-audio:
+    parameters: [{ $ref: '#/components/parameters/RoomCode' }]
+    post:
+      tags: [Управление игрой]
+      summary: Пропустить аудио
+      operationId: skipRoundAudio
+      security: [{ HostSession: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RoundAudio' }
+      responses:
+        '200': { $ref: '#/components/responses/HostRoom' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /api/rooms/{code}/score-performance:
+    parameters: [{ $ref: '#/components/parameters/RoomCode' }]
+    post:
+      tags: [Управление игрой]
+      summary: Оценить выступление
+      operationId: scorePerformance
+      security: [{ HostSession: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/PerformanceScore' }
+      responses:
+        '200': { $ref: '#/components/responses/HostRoom' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /api/rooms/{code}/score-relay:
+    parameters: [{ $ref: '#/components/parameters/RoomCode' }]
+    post:
+      tags: [Управление игрой]
+      summary: Оценить выступление в эстафете
+      operationId: scoreRelay
+      description: Совместимый адрес операции score-performance.
+      security: [{ HostSession: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/PerformanceScore' }
+      responses:
+        '200': { $ref: '#/components/responses/HostRoom' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /api/rooms/{code}/review-blitz:
+    parameters: [{ $ref: '#/components/parameters/RoomCode' }]
+    post:
+      tags: [Управление игрой]
+      summary: Проверить ответ тематического блица
+      operationId: reviewBlitz
+      security: [{ HostSession: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/BlitzReview' }
+      responses:
+        '200': { $ref: '#/components/responses/HostRoom' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /api/rooms/{code}/answer:
+    parameters: [{ $ref: '#/components/parameters/RoomCode' }]
+    post:
+      tags: [Игрок]
+      summary: Отправить ответ или действие игрока
+      operationId: answerQuestion
+      security: [{ PlayerId: [] }]
+      parameters: [{ $ref: '#/components/parameters/RequiredPlayerId' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/PlayerAnswer' }
+      responses:
+        '200': { $ref: '#/components/responses/PlayerRoom' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /api/rooms/{code}/volume:
+    parameters: [{ $ref: '#/components/parameters/RoomCode' }]
+    post:
+      tags: [Игрок]
+      summary: Передать уровень громкости
+      operationId: submitVolume
+      security: [{ PlayerId: [] }]
+      parameters: [{ $ref: '#/components/parameters/RequiredPlayerId' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/VolumeSample' }
+      responses:
+        '200': { $ref: '#/components/responses/VolumeResult' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  /api/games:
+    get:
+      tags: [Редактор]
+      summary: Получить готовые и сохранённые сценарии
+      operationId: listGames
+      security: [{ HostSession: [] }]
+      responses:
+        '200':
+          description: Каталог сценариев
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [presets, custom]
+                properties:
+                  presets:
+                    type: array
+                    items: { $ref: '#/components/schemas/GamePreset' }
+                  custom:
+                    type: array
+                    items: { $ref: '#/components/schemas/SavedGame' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+    post:
+      tags: [Редактор]
+      summary: Сохранить новый сценарий
+      operationId: createGame
+      security: [{ HostSession: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/GameDraft' }
+            example:
+              title: Пробная игра
+              category: Для проверки
+              durationSeconds: 20
+              questions:
+                - { kind: missing-word, line: У окна стоял ___, answer: фонарь }
+      responses:
+        '201': { $ref: '#/components/responses/SavedGame' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /api/games/{id}:
+    put:
+      tags: [Редактор]
+      summary: Обновить сохранённый сценарий
+      operationId: updateGame
+      description: Передайте полный сценарий с текущей ревизией из каталога.
+      security: [{ HostSession: [] }]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, pattern: '^[a-f0-9-]+$' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: '#/components/schemas/GameDraft'
+                - type: object
+                  required: [revision]
+                  properties:
+                    revision: { type: integer, minimum: 1 }
+      responses:
+        '200': { $ref: '#/components/responses/SavedGame' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /api/game-images:
+    post:
+      tags: [Редактор]
+      summary: Загрузить изображение
+      operationId: uploadGameImage
+      security: [{ HostSession: [] }]
+      requestBody:
+        required: true
+        description: Байты изображения, максимум 4 МиБ
+        content: &imageContent
+          image/png:
+            schema: { $ref: '#/components/schemas/Binary' }
+          image/jpeg:
+            schema: { $ref: '#/components/schemas/Binary' }
+          image/webp:
+            schema: { $ref: '#/components/schemas/Binary' }
+      responses:
+        '201':
+          description: Изображение сохранено
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [id]
+                properties:
+                  id: { $ref: '#/components/schemas/GameImageId' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '413': { $ref: '#/components/responses/TooLarge' }
+  /api/game-images/{id}:
+    get:
+      tags: [Редактор]
+      summary: Получить изображение
+      operationId: getGameImage
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { $ref: '#/components/schemas/GameImageId' }
+      responses:
+        '200':
+          description: Байты изображения
+          content: *imageContent
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /api/library:
+    get:
+      tags: [Фонотека]
+      summary: Получить фонотеку
+      operationId: listSongs
+      security: [{ HostSession: [] }]
+      responses:
+        '200':
+          description: Песни от новых к старым
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/Song' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+    post:
+      tags: [Фонотека]
+      summary: Загрузить песню
+      operationId: uploadSong
+      description: Передайте хотя бы один аудиофайл или текст. Размер всего запроса до 100 МиБ. Браузер указывает Origin и границу multipart.
+      security: [{ HostSession: [] }]
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [title]
+              properties:
+                title: { type: string, minLength: 1, maxLength: 120 }
+                artist: { type: string, maxLength: 120 }
+                lyrics: { type: string, maxLength: 30000 }
+                track: { $ref: '#/components/schemas/Binary' }
+                backing: { $ref: '#/components/schemas/Binary' }
+                vocal: { $ref: '#/components/schemas/Binary' }
+                excerpt:
+                  type: array
+                  maxItems: 12
+                  items: { $ref: '#/components/schemas/Binary' }
+      responses:
+        '201':
+          description: Карточка сохранённой песни
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Song' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '413': { $ref: '#/components/responses/TooLarge' }
+        '415':
+          description: Неподдерживаемое расширение файла
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+  /api/library/{songId}/{assetId}:
+    get:
+      tags: [Фонотека]
+      summary: Получить аудиофайл или диапазон байтов
+      operationId: getSongAsset
+      security: [{ HostSession: [] }]
+      parameters:
+        - name: songId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+        - name: assetId
+          in: path
+          required: true
+          schema: { type: string }
+        - name: Range
+          in: header
+          description: Один диапазон байтов
+          schema: { type: string, example: bytes=0-1023 }
+      responses:
+        '200':
+          description: Весь файл с MIME-типом из карточки песни
+          content: &audioContent
+            'audio/*':
+              schema: { $ref: '#/components/schemas/Binary' }
+        '206':
+          description: Запрошенный диапазон байтов
+          headers:
+            Content-Range:
+              schema: { type: string, example: bytes 0-1023/2048 }
+          content: *audioContent
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '416':
+          description: Недопустимый диапазон, тело ответа пустое
+          headers:
+            Content-Range:
+              schema: { type: string, example: 'bytes */2048' }
+
+components:
+  securitySchemes:
+    HostSession:
+      type: apiKey
+      in: cookie
+      name: __Host-karaoke-host
+      description: В публичном режиме cookie устанавливает POST /api/host/login. Swagger UI использует cookie браузера. По Wi-Fi действует локальный доступ ведущего.
+    PlayerId:
+      type: apiKey
+      in: header
+      name: X-Player-Id
+      description: Идентификатор, использованный в теле запроса join.
+  parameters:
+    RoomCode:
+      name: code
+      in: path
+      required: true
+      schema: { $ref: '#/components/schemas/RoomCode' }
+    OptionalPlayerId:
+      name: X-Player-Id
+      in: header
+      description: Идентификатор, использованный в теле запроса join
+      schema: { $ref: '#/components/schemas/PlayerId' }
+    RequiredPlayerId:
+      name: X-Player-Id
+      in: header
+      required: true
+      description: Идентификатор, использованный в теле запроса join
+      schema: { $ref: '#/components/schemas/PlayerId' }
+  responses:
+    BadRequest:
+      description: Запрос содержит некорректные данные
+      content: &errorContent
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    Forbidden:
+      description: Нет доступа к запросу
+      content: *errorContent
+    NotFound:
+      description: Ресурс не найден или недоступен
+      content: *errorContent
+    Conflict:
+      description: Запрос не подходит текущему состоянию или достигнут лимит комнаты
+      content: *errorContent
+    TooLarge:
+      description: Превышен допустимый размер загрузки
+      content: *errorContent
+    HostRoom:
+      description: Актуальный снимок ведущего
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/HostRoom' }
+    PlayerRoom:
+      description: Актуальный снимок игрока
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/PlayerRoom' }
+    VolumeResult:
+      description: Результат обработки отсчёта
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [accepted]
+            properties:
+              accepted: { type: boolean }
+    SavedGame:
+      description: Сохранённый сценарий с ревизией
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/SavedGame' }
+  schemas:
+    Error:
+      type: object
+      required: [error]
+      properties:
+        error: { type: string }
+    Binary:
+      type: string
+      format: binary
+    RoomCode:
+      type: string
+      pattern: '^\d{6}$'
+      example: '123456'
+    PlayerId:
+      type: string
+      pattern: '^[a-f0-9]{32}$'
+      example: '0123456789abcdef0123456789abcdef'
+    GameImageId:
+      type: string
+      pattern: '^[a-f0-9]+\.(png|jpg|webp)$'
+    Player:
+      type: object
+      required: [number, name, score]
+      properties:
+        number: { type: integer, minimum: 1 }
+        name: { type: string, minLength: 1, maxLength: 24 }
+        score: { type: number }
+        team: { type: integer, minimum: 1 }
+    JoinedPlayer:
+      type: object
+      required: [player]
+      properties:
+        player: { $ref: '#/components/schemas/Player' }
+    RoundPhase:
+      type: string
+      enum: [waiting, audio-ready, answering, revealed, finished]
+    Round:
+      type: object
+      description: Поля механик, подсказок и раскрытого ответа зависят от фазы, задания и роли.
+      required: [id, phase, question, total]
+      properties:
+        id: { type: string }
+        phase: { $ref: '#/components/schemas/RoundPhase' }
+        question: { type: integer, minimum: 0 }
+        total: { type: integer, minimum: 1 }
+        kind: { type: string }
+        line: { type: string }
+        choices:
+          type: array
+          items: { type: string }
+        hint: { type: string }
+        finalHint: { type: string }
+        deadline:
+          {
+            type: integer,
+            format: int64,
+            description: Дедлайн в миллисекундах Unix,
+          }
+        serverTime:
+          {
+            type: integer,
+            format: int64,
+            description: Время сервера в миллисекундах Unix,
+          }
+        answeredCount: { type: integer, minimum: 0 }
+        participantCount: { type: integer, minimum: 0 }
+        eligible: { type: boolean }
+        submitted: { type: boolean }
+        answer:
+          { type: string, description: Ответ виден после раскрытия задания }
+      additionalProperties: true
+    HostRoom:
+      type: object
+      required: [code, players, round, themeId, teamCount]
+      properties:
+        code: { $ref: '#/components/schemas/RoomCode' }
+        players:
+          type: array
+          items: { $ref: '#/components/schemas/Player' }
+        teamCount: { type: integer, minimum: 0, maximum: 32 }
+        round: { $ref: '#/components/schemas/Round' }
+        themeId: { type: string }
+        audioUrl: { type: string }
+        audioStartSeconds: { type: number }
+        audioEndSeconds: { type: number }
+    PlayerRoom:
+      type: object
+      required: [player, round, players, themeTitle]
+      properties:
+        player: { $ref: '#/components/schemas/Player' }
+        round: { $ref: '#/components/schemas/Round' }
+        players:
+          type: array
+          items: { $ref: '#/components/schemas/Player' }
+        themeTitle: { type: string }
+    HostSettings:
+      type: object
+      required: [room, networkAddresses, port, protocol, themes, presets]
+      properties:
+        room:
+          anyOf:
+            - $ref: '#/components/schemas/HostRoom'
+            - type: object
+              nullable: true
+              enum: [null]
+        networkAddresses:
+          type: array
+          description: В публичном режиме массив пуст
+          items:
+            type: object
+            required: [name, address]
+            properties:
+              name: { type: string }
+              address: { type: string, format: ipv4 }
+        preferredAddress: { type: string, format: ipv4 }
+        publicOrigin: { type: string, format: uri }
+        port: { type: integer, minimum: 1, maximum: 65535 }
+        protocol:
+          {
+            type: string,
+            enum: [http, https],
+            description: Протокол внутреннего сервера,
+          }
+        themes:
+          type: array
+          items:
+            type: object
+            required: [id, title, category]
+            properties:
+              id: { type: string }
+              title: { type: string }
+              category: { type: string }
+        presets:
+          type: array
+          items:
+            type: object
+            required: [id, title, questionCount, durationSeconds]
+            properties:
+              id: { type: string }
+              title: { type: string }
+              questionCount: { type: integer }
+              durationSeconds: { type: integer }
+              roundCount: { type: integer }
+              hasAudio: { type: boolean }
+    ThemeSelection:
+      type: object
+      required: [themeId]
+      properties:
+        themeId: { type: string }
+    TeamSelection:
+      type: object
+      required: [teamCount]
+      properties:
+        teamCount:
+          {
+            type: integer,
+            minimum: 0,
+            maximum: 32,
+            description: 0 означает личный зачёт,
+          }
+    RoundAction:
+      type: object
+      required: [roundId, question]
+      properties:
+        roundId: { type: string }
+        question: { type: integer, minimum: 0 }
+    RoundAdvance:
+      allOf:
+        - $ref: '#/components/schemas/RoundAction'
+        - type: object
+          required: [phase]
+          properties:
+            phase: { $ref: '#/components/schemas/RoundPhase' }
+      example: { roundId: Вставьте round.id, question: 0, phase: waiting }
+    RoundAudio:
+      allOf:
+        - $ref: '#/components/schemas/RoundAction'
+        - type: object
+          properties:
+            step: { type: integer }
+    PerformanceScore:
+      allOf:
+        - $ref: '#/components/schemas/RoundAction'
+        - type: object
+          required: [awarded]
+          properties:
+            awarded: { type: boolean }
+    BlitzReview:
+      allOf:
+        - $ref: '#/components/schemas/RoundAction'
+        - type: object
+          required: [responseId, accepted]
+          properties:
+            responseId: { type: integer }
+            accepted: { type: boolean }
+    PlayerAnswer:
+      description: Добавьте к roundId и question поля действия, доступного в текущем задании.
+      allOf:
+        - $ref: '#/components/schemas/RoundAction'
+        - type: object
+          properties:
+            answer:
+              {
+                type: string,
+                description: Текст ответа или текст выбранного варианта,
+              }
+            selectedWord:
+              { type: integer, minimum: 0, description: Индекс слова-подмены }
+            auctionAttempt:
+              { type: integer, description: Номер текущей попытки в аукционе }
+            bidSeconds: { type: integer, description: Ставка в аукционе секунд }
+            bingoCell: { type: integer, minimum: 0 }
+            bingoDraw: { type: integer, minimum: 0 }
+            hallChoice: { type: integer, minimum: 0 }
+            hallStage: { type: string, enum: [survey, guess] }
+            lineVote: { type: integer }
+            finalStake: { type: integer, minimum: 0 }
+      example: { roundId: Вставьте round.id, question: 1, answer: Мой ответ }
+    VolumeSample:
+      allOf:
+        - $ref: '#/components/schemas/RoundAction'
+        - type: object
+          required: [level]
+          properties:
+            level: { type: number, minimum: 0, maximum: 1 }
+    GameDraft:
+      type: object
+      required: [title, category, durationSeconds, questions]
+      properties:
+        title: { type: string, maxLength: 120 }
+        category: { type: string, maxLength: 50 }
+        durationSeconds: { type: integer, minimum: 10, maximum: 120 }
+        questions:
+          type: array
+          minItems: 1
+          maxItems: 30
+          items: { $ref: '#/components/schemas/GameQuestion' }
+    GameQuestion:
+      type: object
+      description: Поля зависят от kind. Задание final-wager, если добавлено, должно быть последним.
+      properties:
+        kind:
+          type: string
+          default: missing-word
+          enum:
+            - missing-word
+            - sing-missing-word
+            - emoji-song
+            - song-paraphrase
+            - guess-song-line
+            - three-clues
+            - pantomime
+            - hum-song
+            - karaoke-relay
+            - sing-freeze
+            - sing-emotion
+            - creative-line
+            - picture-song
+            - word-search
+            - artist-match
+            - song-common
+            - backing-track
+            - word-substitution
+            - intro-song
+            - seconds-auction
+            - music-bingo
+            - topic-blitz
+            - hall-answer
+            - final-wager
+            - chorus-song
+            - voice-only
+            - song-pair
+            - original-cover
+            - song-moments
+            - finish-chorus
+            - guess-artist
+            - guess-decade
+            - guess-film
+            - next-line
+            - reorder-lines
+            - song-timeline
+            - odd-line
+            - voice-volume
+        line: { type: string }
+        answer: { type: string }
+        choices:
+          type: array
+          items: { type: string }
+        alternatives:
+          type: array
+          items: { type: string }
+        imageId: { $ref: '#/components/schemas/GameImageId' }
+        hint: { type: string }
+        finalHint: { type: string }
+        wrongWordIndex: { type: integer, minimum: 0 }
+        audioAssetId: { type: string }
+        audioStartSeconds: { type: number, minimum: 0 }
+        audioEndSeconds: { type: number, minimum: 0 }
+        audioContinuationEndSeconds: { type: number, minimum: 0 }
+        releaseYear: { type: integer }
+        timeline:
+          type: array
+          items:
+            type: object
+            required: [songId, year]
+            properties:
+              songId: { type: string }
+              year: { type: integer }
+        clips:
+          type: array
+          items:
+            type: object
+            required: [songId, audioAssetId, startSeconds, endSeconds]
+            properties:
+              songId: { type: string }
+              audioAssetId: { type: string }
+              startSeconds: { type: number, minimum: 0 }
+              endSeconds: { type: number, minimum: 0 }
+        songId: { type: string }
+        songIds:
+          type: array
+          items: { type: string }
+        hallVoteCounts:
+          type: array
+          items: { type: integer, minimum: 0, nullable: true }
+        explanation: { type: string }
+        songSection: { type: string, enum: [verse, chorus] }
+    GamePreset:
+      allOf:
+        - $ref: '#/components/schemas/GameDraft'
+        - type: object
+          required: [id]
+          properties:
+            id: { type: string }
+    SavedGame:
+      allOf:
+        - $ref: '#/components/schemas/GamePreset'
+        - type: object
+          required: [revision]
+          properties:
+            revision: { type: integer, minimum: 1 }
+    Song:
+      type: object
+      required: [id, title, artist, lyrics, createdAt, assets]
+      properties:
+        id: { type: string, format: uuid }
+        title: { type: string }
+        artist: { type: string }
+        lyrics: { type: string }
+        createdAt: { type: string, format: date-time }
+        assets:
+          type: array
+          items:
+            type: object
+            required: [id, kind, name, type]
+            properties:
+              id: { type: string }
+              kind: { type: string, enum: [track, excerpt, backing, vocal] }
+              name: { type: string }
+              type: { type: string, example: audio/mpeg }

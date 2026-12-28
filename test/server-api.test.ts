@@ -59,6 +59,31 @@ function postAt(origin: string) {
     });
 }
 
+test('Swagger UI and its specification are served from the game origin', async (context) => {
+  const origin = await openServer(context);
+  const docs = await fetch(origin + '/api/docs');
+  assert.equal(docs.status, 200);
+  const html = await docs.text();
+  assert.match(html, /id="swagger-ui"/);
+
+  for (const [path, contentType] of [
+    ['/api/docs/swagger-ui.css', /text\/css/],
+    ['/api/docs/swagger-ui-bundle.js', /javascript/],
+    ['/api/docs/init.js', /javascript/],
+  ] as const) {
+    assert.ok(html.includes(path));
+    const asset = await fetch(origin + path);
+    assert.equal(asset.status, 200);
+    assert.match(asset.headers.get('content-type') ?? '', contentType);
+    await asset.arrayBuffer();
+  }
+
+  const spec = await fetch(origin + '/openapi.yaml');
+  assert.equal(spec.status, 200);
+  assert.match(spec.headers.get('content-type') ?? '', /application\/yaml/);
+  assert.match(await spec.text(), /^openapi: 3\.0\.3\b/);
+});
+
 test('HTTP handler shares a room between host, player and QR while keeping isolated instances', async (context) => {
   const origin = await openServer(context);
   const isolated = await openServer(context);

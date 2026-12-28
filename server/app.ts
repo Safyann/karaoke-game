@@ -11,6 +11,7 @@ import {
 } from './middlewares/http.ts';
 import type { RoomNetwork } from './controllers/rooms.ts';
 import { createRoomState } from './models/room.ts';
+import { createDocsRoutes } from './routes/docs.ts';
 import { createGameRoutes } from './routes/games.ts';
 import { createLibraryRoutes } from './routes/library.ts';
 import { createRoomRoutes } from './routes/rooms.ts';
@@ -47,6 +48,7 @@ export function createRequestHandler(
   app.enable('case sensitive routing');
   app.enable('strict routing');
   app.use(setResponseHeaders);
+  app.use(createDocsRoutes());
   if (publicHost) {
     app.post('/api/host/login', access.login);
     app.post('/api/host/logout', access.logout);
