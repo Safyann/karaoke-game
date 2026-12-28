@@ -22,6 +22,7 @@ export type QuestionKind =
   | 'music-bingo'
   | 'topic-blitz'
   | 'hall-answer'
+  | 'final-wager'
   | 'chorus-song'
   | 'voice-only'
   | 'song-pair'
@@ -79,6 +80,7 @@ export function answersAfterClip(kind: QuestionKind | undefined) {
     kind === 'chorus-song' ||
     kind === 'voice-only' ||
     kind === 'creative-line' ||
+    kind === 'final-wager' ||
     usesClipSequence(kind)
   );
 }

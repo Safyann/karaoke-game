@@ -1595,3 +1595,60 @@ test('hall answers hide anonymous counts until guesses close and accept tied lea
     [1, 1, 1],
   );
 });
+
+test('final wagers are private, bounded by team balances and settled once', () => {
+  const song = {
+    kind: 'final-wager',
+    line: 'Угадайте песню.',
+    answer: 'Зимняя песня',
+  } as const;
+  const players = new Map<string, Player>([
+    ['one', { name: 'Лена', number: 1, score: 1, team: 1 }],
+    ['two', { name: 'Саша', number: 2, score: 5, team: 2 }],
+    ['three', { name: 'Ника', number: 3, score: 2, team: 1 }],
+    ['four', { name: 'Миша', number: 4, score: 4, team: 3 }],
+  ]);
+  let now = 0;
+  const round = createVoiceRound(players, [song], () => now, 20, 3);
+  assert.equal(round.advance('waiting', 0), true);
+  assert.equal(round.view('one').wager?.available, 3);
+  assert.equal(round.placeWager('one', 1, 4), false);
+  assert.equal(round.placeWager('one', 1, 1.5), false);
+  assert.equal(round.placeWager('one', 1, 3), true);
+  assert.equal(round.view().wager?.stake, undefined);
+  assert.equal(round.view('three').wager?.stake, 3);
+  assert.equal(round.placeWager('three', 1, 1), false);
+  assert.equal(round.submit('one', 1, 'Зимняя песня'), false);
+  assert.equal(round.startAudio(1), false);
+  assert.equal(round.placeWager('two', 1, 4), true);
+  assert.equal(round.placeWager('four', 1, 2), true);
+  assert.equal(round.view().phase, 'audio-ready');
+  assert.equal(round.startAudio(1), true);
+  assert.equal(round.submit('three', 1, 'Другая песня'), true);
+  assert.equal(round.submit('one', 1, 'Зимняя песня'), false);
+  assert.equal(round.submit('two', 1, 'Зимняя песня!'), true);
+  now += 20_000;
+  assert.equal(round.view().phase, 'revealed');
+  assert.deepEqual(
+    round.view().wager?.results?.map(({ delta }) => delta),
+    [-3, 4, -2],
+  );
+  assert.deepEqual(
+    [...players.values()].map(({ score }) => score),
+    [0, 9, 0, 2],
+  );
+  assert.equal(round.submit('four', 1, 'Зимняя песня'), false);
+  assert.equal(round.advance('revealed', 1), true);
+
+  const skipped = createVoiceRound(players, [song], () => now, 20, 3);
+  assert.equal(skipped.advance('waiting', 0), true);
+  assert.equal(skipped.placeWager('two', 1, 9), true);
+  now += 20_000;
+  assert.equal(skipped.view().phase, 'audio-ready');
+  assert.equal(skipped.skipAudio(1), true);
+  assert.deepEqual(
+    skipped.view().wager?.results?.map(({ delta }) => delta),
+    [0, 0, 0],
+  );
+  assert.equal(players.get('two')?.score, 9);
+});

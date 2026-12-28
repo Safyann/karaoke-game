@@ -305,6 +305,7 @@ function parseQuestion(value: unknown, index: number): GameQuestion {
   const isEmotion = kind === 'sing-emotion';
   const isCreativeLine = kind === 'creative-line';
   const isAuction = kind === 'seconds-auction';
+  const isWager = kind === 'final-wager';
   const isReordering = kind === 'reorder-lines';
   if (
     kind !== 'missing-word' &&
@@ -322,6 +323,7 @@ function parseQuestion(value: unknown, index: number): GameQuestion {
     kind !== 'backing-track' &&
     kind !== 'intro-song' &&
     !isAuction &&
+    !isWager &&
     kind !== 'chorus-song' &&
     kind !== 'voice-only' &&
     kind !== 'finish-chorus' &&
@@ -424,6 +426,7 @@ function parseQuestion(value: unknown, index: number): GameQuestion {
     !isPerformance &&
     !isCreativeLine &&
     !isAuction &&
+    !isWager &&
     kind !== 'hum-song' &&
     (!answer || answer.length > 80)
   ) {
@@ -649,6 +652,7 @@ function parseQuestion(value: unknown, index: number): GameQuestion {
   if (kind === 'backing-track')
     prompt = 'Послушайте минусовку и назовите песню.';
   if (kind === 'intro-song') prompt = 'Послушайте вступление и назовите песню.';
+  if (isWager) prompt = 'Угадайте песню по фрагменту.';
   if (isAuction) prompt = 'За сколько секунд вы узнаете песню?';
   if (kind === 'chorus-song') prompt = 'Послушайте припев и назовите песню.';
   if (kind === 'voice-only')
@@ -671,7 +675,9 @@ function parseQuestion(value: unknown, index: number): GameQuestion {
     kind,
     line: prompt,
     answer:
-      isVolume || isPerformance || isCreativeLine || isAuction ? '' : answer,
+      isVolume || isPerformance || isCreativeLine || isAuction || isWager
+        ? ''
+        : answer,
     ...(supportsTimedHint(kind) && hint && { hint }),
     ...(kind === 'three-clues' && { finalHint }),
     ...(kind === 'word-substitution' && { wrongWordIndex }),
@@ -747,6 +753,7 @@ async function attachSongData(questions: [GameQuestion, ...GameQuestion[]]) {
         question.kind === 'hum-song' ||
         question.kind === 'creative-line' ||
         question.kind === 'seconds-auction' ||
+        question.kind === 'final-wager' ||
         usesStagedPerformance(question.kind)
       ) {
         question.answer = song.title;
@@ -814,6 +821,10 @@ export async function validateGame(
   }
   const [first, ...rest] = questions.map(parseQuestion);
   const parsed: [GameQuestion, ...GameQuestion[]] = [first, ...rest];
+  if (parsed.slice(0, -1).some(({ kind }) => kind === 'final-wager'))
+    throw new GameValidationError(
+      'Поставьте финальную ставку последним заданием.',
+    );
   validateSongRounds(parsed);
   for (const [index, question] of parsed.entries()) {
     if (question.timeline) {

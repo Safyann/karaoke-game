@@ -83,6 +83,7 @@ export function roundStarts(
     question.kind === 'music-bingo' ||
     question.kind === 'topic-blitz' ||
     question.kind === 'hall-answer' ||
+    question.kind === 'final-wager' ||
     question.kind === 'finish-chorus' ||
     question.kind === 'voice-volume' ||
     usesStagedPerformance(question.kind) ||

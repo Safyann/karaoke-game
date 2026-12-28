@@ -16,6 +16,7 @@ import { VoiceAnswer } from '../../../features/voice-answer';
 import { VoiceVolume, VoiceVolumeTarget } from '../../../features/voice-volume';
 import { Button, Countdown, WordLine } from '../../../shared/ui';
 import type { HallStage } from '../../../../shared/game/hall-answer';
+import { FinalWagerBoard } from './FinalWagerBoard';
 import { HallAnswerBoard } from './HallAnswerBoard';
 import { TopicBlitz } from './TopicBlitz';
 import { MusicBingoBoard } from './MusicBingoBoard';
@@ -46,6 +47,7 @@ function roundTitle(round: Round) {
   if (round.kind === 'music-bingo') return 'Музыкальное бинго';
   if (round.kind === 'topic-blitz') return 'Блиц по теме';
   if (round.kind === 'hall-answer') return 'Угадай ответ зала';
+  if (round.kind === 'final-wager') return 'Финальная ставка';
   if (round.kind === 'chorus-song') return 'С места припева';
   if (round.kind === 'voice-only') return 'Только голос';
   if (round.kind === 'song-pair') return 'Две песни подряд';
@@ -92,6 +94,7 @@ function RoundPrompt({
     !('line' in round) ||
     round.creativeLine ||
     round.auction ||
+    round.wager?.stage === 'bet' ||
     (round.bingo && round.phase !== 'audio-ready') ||
     usesStagedPerformance(round.kind)
   )
@@ -474,6 +477,9 @@ export function HostVoiceRound({
         <p>Пусть игроки настроят микрофоны. Затем включите песню.</p>
       )}
       <RoundPrompt round={round} />
+      {round.wager && round.phase !== 'finished' && (
+        <FinalWagerBoard round={round} busy={busy} />
+      )}
       {round.hall && round.phase !== 'finished' && (
         <HallAnswerBoard round={round} />
       )}
@@ -605,7 +611,8 @@ export function HostVoiceRound({
                 !round.auction &&
                 !round.bingo &&
                 !round.blitz &&
-                !round.hall && <AnswerCount round={round} />
+                !round.hall &&
+                !round.wager && <AnswerCount round={round} />
               )}
             </div>
           )}
@@ -618,6 +625,7 @@ export function HostVoiceRound({
             !round.bingo &&
             !round.blitz &&
             !round.hall &&
+            !round.wager &&
             !isPerformance &&
             round.kind !== 'reorder-lines' &&
             round.kind !== 'song-timeline' &&
@@ -644,9 +652,10 @@ export function HostVoiceRound({
           {round.songTitle && (
             <RecordingTitle title={round.songTitle} year={round.releaseYear} />
           )}
-          {!isPerformance && !round.creativeLine && round.songArtist && (
-            <p>{round.songArtist}</p>
-          )}
+          {!isPerformance &&
+            !round.creativeLine &&
+            !round.wager &&
+            round.songArtist && <p>{round.songArtist}</p>}
           {round.artistPairs && (
             <SongCredits songs={round.artistPairs} label="Правильные пары" />
           )}
@@ -701,6 +710,7 @@ interface PlayerProps {
   onBingoMark: (cell: number, draw: number) => void;
   onBlitzSubmit: (title: string) => Promise<boolean>;
   onHallChoice: (option: number, stage: HallStage) => void;
+  onFinalStake: (stake: number) => void;
   onVolumeSample: (
     roundId: string,
     question: number,
@@ -719,6 +729,7 @@ export function PlayerVoiceRound({
   onBingoMark,
   onBlitzSubmit,
   onHallChoice,
+  onFinalStake,
   onVolumeSample,
 }: PlayerProps) {
   if (round.phase === 'waiting') return <p>Ждём начала раунда.</p>;
@@ -864,6 +875,9 @@ export function PlayerVoiceRound({
       {round.hall && round.phase !== 'finished' && (
         <HallAnswerBoard round={round} onChoice={onHallChoice} busy={busy} />
       )}
+      {round.wager && round.phase !== 'finished' && (
+        <FinalWagerBoard round={round} busy={busy} onStake={onFinalStake} />
+      )}
       {round.creativeLine && (
         <CreativeLineRound
           key={`${round.id}:${round.question}`}
@@ -916,7 +930,8 @@ export function PlayerVoiceRound({
                 !round.auction &&
                 !round.bingo &&
                 !round.blitz &&
-                !round.hall && <AnswerCount round={round} />}
+                !round.hall &&
+                !round.wager && <AnswerCount round={round} />}
             </div>
           )}
           {round.kind === 'intro-song' &&
@@ -1034,7 +1049,7 @@ export function PlayerVoiceRound({
                 busy={busy}
                 singing={round.kind === 'sing-missing-word'}
                 maxLength={
-                  isOriginalCover || isHumming || round.auction
+                  isOriginalCover || isHumming || round.auction || round.wager
                     ? maxSongTitleLength
                     : undefined
                 }
@@ -1047,7 +1062,8 @@ export function PlayerVoiceRound({
                   round.kind === 'chorus-song' ||
                   round.kind === 'voice-only' ||
                   isOriginalCover ||
-                  Boolean(round.auction)
+                  Boolean(round.auction) ||
+                  Boolean(round.wager)
                 }
                 onAnswer={onAnswer}
               />
@@ -1060,6 +1076,7 @@ export function PlayerVoiceRound({
           !round.bingo &&
           !round.blitz &&
           !round.hall &&
+          !round.wager &&
           result}
       </p>
       {round.phase === 'revealed' && round.artistPairs && (
@@ -1073,6 +1090,7 @@ export function PlayerVoiceRound({
       )}
       {!isPerformance &&
         !round.creativeLine &&
+        !round.wager &&
         round.phase === 'revealed' &&
         round.songArtist && <p>{round.songArtist}</p>}
       {round.phase === 'revealed' && round.recordingArtists && (

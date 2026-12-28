@@ -14,6 +14,8 @@ import type {
   HallAnswerView,
   HallStage,
 } from '../../shared/game/hall-answer.ts';
+import type { FinalWagerView } from '../../shared/game/final-wager.ts';
+import { createFinalWager } from './final-wager.ts';
 import { createHallAnswer } from './hall-answer.ts';
 import type { TopicBlitzView } from '../../shared/game/topic-blitz.ts';
 import { createTopicBlitz } from './topic-blitz.ts';
@@ -95,6 +97,7 @@ interface RoundPosition {
   bingo?: MusicBingoView;
   blitz?: TopicBlitzView;
   hall?: HallAnswerView;
+  wager?: FinalWagerView;
   hallNeedsAudience?: true;
   emotion?: {
     singer: string;
@@ -215,6 +218,7 @@ export function createVoiceRound(
   let bingo: ReturnType<typeof createMusicBingo> | undefined;
   let blitz: ReturnType<typeof createTopicBlitz> | undefined;
   let hall: ReturnType<typeof createHallAnswer> | undefined;
+  let wager: ReturnType<typeof createFinalWager> | undefined;
   let participants = new Set<string>();
   let answers = new Map<string, Submission>();
   let lineBallot: { authorId: string; text: string }[] | undefined;
@@ -279,6 +283,10 @@ export function createVoiceRound(
           const winner = players.get(authorId);
           if (winner) winner.score += 1;
         });
+      return;
+    }
+    if (wager) {
+      wager.finish();
       return;
     }
     if (hall) {
@@ -392,8 +400,18 @@ export function createVoiceRound(
     }
   }
 
+  function closeWagers() {
+    wager?.closeBets();
+    phase = 'audio-ready';
+    deadline = 0;
+  }
+
   function refreshDeadline(time = now()) {
     if (phase !== 'answering' || time < deadline) return;
+    if (wager?.stage === 'bet') {
+      closeWagers();
+      return;
+    }
     if (hall) {
       advanceHallPhase(time);
       return;
@@ -522,6 +540,8 @@ export function createVoiceRound(
       performanceAwarded = undefined;
       questionIndex += 1;
       auction = nextAuction;
+      wager =
+        next.kind === 'final-wager' ? createFinalWager(players) : undefined;
       hall =
         next.kind === 'hall-answer' && next.hallSongs
           ? createHallAnswer(players, next.hallSongs, next.hallVoteCounts)
@@ -573,10 +593,11 @@ export function createVoiceRound(
       }
       introStep = 0;
       clipIndex = 0;
-      if (auction) {
+      if (auction || wager) {
         participants = new Set();
         startedAt = now();
-        deadline = startedAt + auctionBiddingSeconds * 1000;
+        deadline =
+          startedAt + (wager ? durationSeconds : auctionBiddingSeconds) * 1000;
         phase = 'answering';
       } else if (isAudioQuestion(question.kind)) {
         participants = new Set();
@@ -597,6 +618,15 @@ export function createVoiceRound(
         !isAudioQuestion(questions[questionIndex].kind)
       )
         return false;
+      if (wager) {
+        if (wager.stage === 'guess') return true;
+        if (phase !== 'audio-ready' || wager.stage !== 'clip') return false;
+        wager.openGuessing();
+        startedAt = now();
+        deadline = startedAt + durationSeconds * 1000;
+        phase = 'answering';
+        return true;
+      }
       if (bingo) {
         if (step !== bingo.draw || bingo.clipIndex === undefined) return false;
         if (phase === 'answering') return true;
@@ -659,6 +689,19 @@ export function createVoiceRound(
         return false;
       if (performanceSingers) performanceAwarded = false;
       reveal();
+      return true;
+    },
+
+    placeWager(playerId: string, question: number, stake: number) {
+      refreshDeadline();
+      if (
+        !wager ||
+        wager.stage !== 'bet' ||
+        question !== questionIndex + 1 ||
+        !wager.bet(playerId, stake)
+      )
+        return false;
+      if (wager.complete) closeWagers();
       return true;
     },
 
@@ -821,6 +864,22 @@ export function createVoiceRound(
         }
         return true;
       }
+      if (wager) {
+        if (
+          phase !== 'answering' ||
+          wager.stage !== 'guess' ||
+          question !== questionIndex + 1 ||
+          !text.trim()
+        )
+          return false;
+        const { answer, alternatives = [] } = questions[questionIndex];
+        const correct = [answer, ...alternatives].some(
+          (title) => normalize(title) === normalize(text),
+        );
+        if (!wager.guess(playerId, correct)) return false;
+        if (wager.complete) reveal();
+        return true;
+      }
       if (hall) return false;
       if (blitz)
         return (
@@ -938,7 +997,7 @@ export function createVoiceRound(
       const roundNumber = currentRoundNumber();
       const isCreativeLine = activeQuestion.kind === 'creative-line';
       const activeTeam =
-        isCreativeLine || auction || bingo || blitz || hall
+        isCreativeLine || auction || bingo || blitz || hall || wager
           ? undefined
           : turns[roundNumber - 1];
       const start = starts[roundNumber - 1];
@@ -1038,7 +1097,9 @@ export function createVoiceRound(
       const blitzView = blitz?.view(playerId, phase === 'revealed');
       if (blitzView && phase === 'revealed' && !playerId)
         blitzView.examples = activeQuestion.blitzExamples;
+      const wagerView = wager?.view(playerId);
       const state = {
+        ...(wagerView && { wager: wagerView }),
         ...(hall && {
           hall: hall.view(
             playerId,
@@ -1107,7 +1168,11 @@ export function createVoiceRound(
         serverTime: time,
         eligible:
           playerId !== undefined &&
-          (auction ? auction.canGuess(playerId) : participants.has(playerId)),
+          (wagerView
+            ? wagerView.stage === 'guess' && wagerView.canSubmit === true
+            : auction
+              ? auction.canGuess(playerId)
+              : participants.has(playerId)),
         submitted: wordSearch
           ? playerWords.length === totalWords
           : isCreativeLine && lineBallot

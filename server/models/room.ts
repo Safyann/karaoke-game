@@ -57,7 +57,10 @@ export function roomView(room: Room) {
   const assetId = clip?.audioAssetId ?? question?.audioAssetId;
   const audioUrl =
     (round.phase === 'audio-ready' ||
-      (round.phase === 'answering' && !round.auction && !round.bingo) ||
+      (round.phase === 'answering' &&
+        !round.auction &&
+        !round.bingo &&
+        !round.wager) ||
       revealChorus) &&
     isAudioQuestion(question?.kind) &&
     songId &&

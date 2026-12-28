@@ -64,6 +64,11 @@ function JoinedPlayer({
             team={team}
             busy={busy}
             onVolumeSample={sampleVolume}
+            onFinalStake={(finalStake) =>
+              void mutate(() =>
+                submitAnswer(session, snapshot.round, { finalStake }),
+              )
+            }
             onHallChoice={(hallChoice, hallStage) => {
               void mutate(() =>
                 submitAnswer(session, snapshot.round, {

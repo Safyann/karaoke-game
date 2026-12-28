@@ -363,7 +363,8 @@ export function roundAction(action: RoundAction, { canManage }: HostAccess) {
               kind === 'seconds-auction' ||
               kind === 'music-bingo' ||
               kind === 'topic-blitz' ||
-              kind === 'hall-answer',
+              kind === 'hall-answer' ||
+              kind === 'final-wager',
           )
         )
           return json(response, 409, {
@@ -399,6 +400,19 @@ export function roundAction(action: RoundAction, { canManage }: HostAccess) {
         return json(response, 409, { error: 'Задание уже изменилось.' });
       }
       return json(response, 200, roomView(currentRoom));
+    }
+    if (data.finalStake !== undefined) {
+      if (
+        !playerId ||
+        !player ||
+        typeof data.question !== 'number' ||
+        typeof data.finalStake !== 'number' ||
+        !currentRoom.round.placeWager(playerId, data.question, data.finalStake)
+      )
+        return json(response, 409, {
+          error: 'Ставка недоступна или превышает ваш счёт.',
+        });
+      return json(response, 200, playerView(currentRoom, playerId, player));
     }
     if (data.hallChoice !== undefined) {
       if (
@@ -485,7 +499,8 @@ export function roundAction(action: RoundAction, { canManage }: HostAccess) {
       kind === 'original-cover' ||
       kind === 'hum-song' ||
       kind === 'seconds-auction' ||
-      kind === 'topic-blitz'
+      kind === 'topic-blitz' ||
+      kind === 'final-wager'
     )
       maxLength = maxSongTitleLength;
     if (isSubstitution && !Number.isInteger(selectedWord)) {

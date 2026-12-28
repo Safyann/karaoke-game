@@ -164,7 +164,8 @@ export async function submitAnswer(
     | { lineVote: number }
     | { bidSeconds: number }
     | { bingoCell: number; bingoDraw: number }
-    | { hallChoice: number; hallStage: HallStage },
+    | { hallChoice: number; hallStage: HallStage }
+    | { finalStake: number },
   selectedWord?: number,
 ) {
   return syncClock(
