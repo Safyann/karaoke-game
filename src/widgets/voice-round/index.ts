@@ -1,1 +1,2 @@
-export { HostVoiceRound, PlayerVoiceRound } from './ui/VoiceRound';
+export { HostVoiceRound } from './ui/HostVoiceRound';
+export { PlayerVoiceRound } from './ui/PlayerVoiceRound';

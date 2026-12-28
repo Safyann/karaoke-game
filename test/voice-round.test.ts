@@ -1039,17 +1039,22 @@ test('word search gives one point per distinct title and keeps partial scores at
   function pathFor(title: string) {
     const letters = [...wordSearchTitle(title)];
     function visit(path: number[]): number[] | undefined {
-      if (path.length === letters.length) return path;
+      if (path.length === letters.length) {
+        return path;
+      }
       const last = path.at(-1);
       for (const [index, letter] of cells.entries()) {
         if (
           letter !== letters[path.length] ||
           path.includes(index) ||
           (last !== undefined && !areWordSearchNeighbors(last, index))
-        )
+        ) {
           continue;
+        }
         const found = visit([...path, index]);
-        if (found) return found;
+        if (found) {
+          return found;
+        }
       }
     }
     const found = visit([]);

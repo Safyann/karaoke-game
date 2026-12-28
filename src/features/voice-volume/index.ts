@@ -1,1 +1,2 @@
-export { VoiceVolume, VoiceVolumeTarget } from './ui/VoiceVolume';
+export { VoiceVolume } from './ui/VoiceVolume';
+export { VoiceVolumeTarget } from './ui/VoiceVolumeTarget';

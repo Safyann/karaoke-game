@@ -18,7 +18,9 @@ export function createRoomState() {
   return {
     current: () => room,
     open(theme: GameTheme) {
-      if (room) return room;
+      if (room) {
+        return room;
+      }
       const players = new Map<string, Player>();
       room = {
         code: String(randomInt(100000, 1000000)),
@@ -100,7 +102,9 @@ export function playerView(room: Room, playerId: string, player: Player) {
 
 export function setRoomTheme(room: Room, theme: GameTheme) {
   room.theme = theme;
-  for (const player of room.players.values()) player.score = 0;
+  for (const player of room.players.values()) {
+    player.score = 0;
+  }
   room.round = createVoiceRound(
     room.players,
     theme.questions,
@@ -113,8 +117,11 @@ export function setRoomTheme(room: Room, theme: GameTheme) {
 export function setRoomTeamCount(room: Room, teamCount: number) {
   room.teamCount = teamCount;
   for (const player of room.players.values()) {
-    if (teamCount) player.team = teamForPosition(player.number, teamCount);
-    else delete player.team;
+    if (teamCount) {
+      player.team = teamForPosition(player.number, teamCount);
+    } else {
+      delete player.team;
+    }
   }
   setRoomTheme(room, room.theme);
 }

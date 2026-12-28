@@ -63,9 +63,12 @@ export async function joinRoom(
     });
   }
   const existingPlayer = room.players.get(data.playerId);
-  if (existingPlayer) return json(response, 200, { player: existingPlayer });
-  if (room.players.size >= maxRoomPlayers)
+  if (existingPlayer) {
+    return json(response, 200, { player: existingPlayer });
+  }
+  if (room.players.size >= maxRoomPlayers) {
     return json(response, 409, { error: 'Комната заполнена.' });
+  }
   const number = room.players.size + 1;
   const player = {
     number,
@@ -121,8 +124,9 @@ export function createRoomController(
           : typeof data.presetId === 'string'
             ? (await loadPresets()).find(({ id }) => id === data.presetId)
             : undefined;
-      if (!theme)
+      if (!theme) {
         return json(response, 404, { error: 'Готовый сценарий не найден.' });
+      }
       room = roomState.open(theme);
     }
     return json(response, 200, roomView(room));
@@ -131,10 +135,12 @@ export function createRoomController(
   function getRoom(request: Request, response: Response, currentRoom: Room) {
     const playerId = request.get('x-player-id');
     const player = playerId ? currentRoom.players.get(playerId) : undefined;
-    if (playerId && player)
+    if (playerId && player) {
       return json(response, 200, playerView(currentRoom, playerId, player));
-    if (playerId)
+    }
+    if (playerId) {
       return json(response, 403, { error: 'Войдите в комнату снова.' });
+    }
     return json(
       response,
       200,
@@ -150,10 +156,11 @@ export function createRoomController(
     let origin = publicOrigin;
     if (!origin) {
       const { address } = request.query;
-      if (!networkAddresses.some((network) => network.address === address))
+      if (!networkAddresses.some((network) => network.address === address)) {
         return json(response, 400, {
           error: 'Выбери сетевой адрес компьютера.',
         });
+      }
       origin = `${protocol}://${address}:${listeningPort()}`;
     }
     const image = await QRCode.toBuffer(
@@ -209,16 +216,19 @@ export function roundAction(action: RoundAction, { canManage }: HostAccess) {
         !Number.isInteger(teamCount) ||
         teamCount < 0 ||
         teamCount > maxRoomPlayers
-      )
+      ) {
         return json(response, 400, {
           error: 'Укажите число команд в пределах размера комнаты.',
         });
-      if (currentRoom.round.view().phase !== 'waiting')
+      }
+      if (currentRoom.round.view().phase !== 'waiting') {
         return json(response, 409, {
           error: 'Режим выбирается перед началом игры.',
         });
-      if (currentRoom.teamCount !== teamCount)
+      }
+      if (currentRoom.teamCount !== teamCount) {
         setRoomTeamCount(currentRoom, teamCount);
+      }
       return json(response, 200, roomView(currentRoom));
     }
     if (action === 'theme') {
@@ -227,15 +237,18 @@ export function roundAction(action: RoundAction, { canManage }: HostAccess) {
           ? ((await loadPresets()).find(({ id }) => id === data.themeId) ??
             (await readGame(data.themeId)))
           : undefined;
-      if (!theme) return json(response, 400, { error: 'Эта игра недоступна.' });
+      if (!theme) {
+        return json(response, 400, { error: 'Эта игра недоступна.' });
+      }
       const { phase } = currentRoom.round.view();
       if (phase !== 'waiting' && phase !== 'finished') {
         return json(response, 409, {
           error: 'Завершите раунд перед сменой игры.',
         });
       }
-      if (theme.id !== currentRoom.theme.id || phase === 'finished')
+      if (theme.id !== currentRoom.theme.id || phase === 'finished') {
         setRoomTheme(currentRoom, theme);
+      }
       return json(response, 200, roomView(currentRoom));
     }
     if (data.roundId !== currentRoom.round.id) {
@@ -249,10 +262,11 @@ export function roundAction(action: RoundAction, { canManage }: HostAccess) {
         !Number.isFinite(data.level) ||
         data.level < 0 ||
         data.level > 1
-      )
+      ) {
         return json(response, 400, {
           error: 'Не удалось прочитать уровень громкости.',
         });
+      }
       return json(response, 200, {
         accepted: currentRoom.round.sampleVolume(
           playerId,
@@ -273,8 +287,9 @@ export function roundAction(action: RoundAction, { canManage }: HostAccess) {
               data.question,
               typeof data.step === 'number' ? data.step : undefined,
             ));
-      if (!handled)
+      if (!handled) {
         return json(response, 409, { error: 'Это аудиозадание уже закрыто.' });
+      }
       return json(response, 200, roomView(currentRoom));
     }
     if (action === 'review-blitz') {
@@ -287,10 +302,11 @@ export function roundAction(action: RoundAction, { canManage }: HostAccess) {
           data.responseId,
           data.accepted,
         )
-      )
+      ) {
         return json(response, 409, {
           error: 'Этот ответ недоступен для проверки.',
         });
+      }
       return json(response, 200, roomView(currentRoom));
     }
     if (action === 'score-performance') {
@@ -298,10 +314,11 @@ export function roundAction(action: RoundAction, { canManage }: HostAccess) {
         typeof data.question !== 'number' ||
         typeof data.awarded !== 'boolean' ||
         !currentRoom.round.scorePerformance(data.question, data.awarded)
-      )
+      ) {
         return json(response, 409, {
           error: 'Выступление уже оценено или ещё идёт.',
         });
+      }
       return json(response, 200, roomView(currentRoom));
     }
     if (action === 'advance') {
@@ -312,10 +329,11 @@ export function roundAction(action: RoundAction, { canManage }: HostAccess) {
         nextKind === 'hall-answer' &&
         !nextQuestion.hallVoteCounts &&
         currentRoom.players.size < 2
-      )
+      ) {
         return json(response, 409, {
           error: 'Для опроса зала нужны хотя бы два игрока.',
         });
+      }
       if (
         nextKind === 'seconds-auction' &&
         (currentRoom.teamCount === 1 || currentRoom.players.size < 2)
@@ -352,10 +370,11 @@ export function roundAction(action: RoundAction, { canManage }: HostAccess) {
           currentRoom.theme.questions,
           currentRoom.teamCount,
         );
-        if (currentRoom.players.size < currentRoom.teamCount)
+        if (currentRoom.players.size < currentRoom.teamCount) {
           return json(response, 409, {
             error: 'Для каждой команды нужен хотя бы один игрок.',
           });
+        }
         if (
           turns.length < currentRoom.teamCount &&
           !currentRoom.theme.questions.every(
@@ -366,12 +385,15 @@ export function roundAction(action: RoundAction, { canManage }: HostAccess) {
               kind === 'hall-answer' ||
               kind === 'final-wager',
           )
-        )
+        ) {
           return json(response, 409, {
             error:
               'Выберите игру с достаточным числом раундов для всех команд.',
           });
-        if (error) return json(response, 409, { error });
+        }
+        if (error) {
+          return json(response, 409, { error });
+        }
         if (
           currentRoom.theme.questions.some(
             ({ kind }) => kind === 'karaoke-relay',
@@ -386,10 +408,11 @@ export function roundAction(action: RoundAction, { canManage }: HostAccess) {
               (team) =>
                 members.filter((player) => player.team === team).length < 2,
             )
-          )
+          ) {
             return json(response, 409, {
               error: 'Для эстафеты в каждой команде нужны хотя бы два игрока.',
             });
+          }
         }
       }
       if (
@@ -408,10 +431,11 @@ export function roundAction(action: RoundAction, { canManage }: HostAccess) {
         typeof data.question !== 'number' ||
         typeof data.finalStake !== 'number' ||
         !currentRoom.round.placeWager(playerId, data.question, data.finalStake)
-      )
+      ) {
         return json(response, 409, {
           error: 'Ставка недоступна или превышает ваш счёт.',
         });
+      }
       return json(response, 200, playerView(currentRoom, playerId, player));
     }
     if (data.hallChoice !== undefined) {
@@ -427,10 +451,11 @@ export function roundAction(action: RoundAction, { canManage }: HostAccess) {
           data.hallStage,
           data.hallChoice,
         )
-      )
+      ) {
         return json(response, 409, {
           error: 'В этом этапе выбор уже недоступен.',
         });
+      }
       return json(response, 200, playerView(currentRoom, playerId, player));
     }
     if (data.bingoCell !== undefined) {
@@ -446,10 +471,11 @@ export function roundAction(action: RoundAction, { canManage }: HostAccess) {
           data.bingoDraw,
           data.bingoCell,
         )
-      )
+      ) {
         return json(response, 409, {
           error: 'Эту клетку уже нельзя отметить.',
         });
+      }
       return json(response, 200, playerView(currentRoom, playerId, player));
     }
     if (data.bidSeconds !== undefined) {
@@ -463,10 +489,11 @@ export function roundAction(action: RoundAction, { canManage }: HostAccess) {
           data.question,
           data.bidSeconds,
         )
-      )
+      ) {
         return json(response, 409, {
           error: 'Ставка недоступна или уже принята.',
         });
+      }
       return json(response, 200, playerView(currentRoom, playerId, player));
     }
     if (data.lineVote !== undefined) {
@@ -476,10 +503,11 @@ export function roundAction(action: RoundAction, { canManage }: HostAccess) {
         typeof data.question !== 'number' ||
         typeof data.lineVote !== 'number' ||
         !currentRoom.round.voteForLine(playerId, data.question, data.lineVote)
-      )
+      ) {
         return json(response, 409, {
           error: 'Голосование закрыто или эта строчка недоступна.',
         });
+      }
       return json(response, 200, playerView(currentRoom, playerId, player));
     }
     const answer = typeof data.answer === 'string' ? data.answer.trim() : '';
@@ -489,20 +517,30 @@ export function roundAction(action: RoundAction, { canManage }: HostAccess) {
     const { kind } = round;
     const isSubstitution = kind === 'word-substitution';
     let maxLength = 80;
-    if (kind === 'sing-missing-word') maxLength = maxSungAnswerLength;
-    if (kind === 'reorder-lines') maxLength = maxReorderAnswerLength;
-    if (kind === 'song-timeline')
+    if (kind === 'sing-missing-word') {
+      maxLength = maxSungAnswerLength;
+    }
+    if (kind === 'reorder-lines') {
+      maxLength = maxReorderAnswerLength;
+    }
+    if (kind === 'song-timeline') {
       maxLength = timelineSize * (maxSongTitleLength * 2 + ' — \n'.length) - 1;
-    if (kind === 'creative-line') maxLength = maxCreativeLineLength;
-    if (kind === 'song-pair') maxLength = maxSongPairAnswerLength;
+    }
+    if (kind === 'creative-line') {
+      maxLength = maxCreativeLineLength;
+    }
+    if (kind === 'song-pair') {
+      maxLength = maxSongPairAnswerLength;
+    }
     if (
       kind === 'original-cover' ||
       kind === 'hum-song' ||
       kind === 'seconds-auction' ||
       kind === 'topic-blitz' ||
       kind === 'final-wager'
-    )
+    ) {
       maxLength = maxSongTitleLength;
+    }
     if (isSubstitution && !Number.isInteger(selectedWord)) {
       return json(response, 400, {
         error: 'Сначала отметь подменённое слово.',
@@ -532,10 +570,11 @@ export function roundAction(action: RoundAction, { canManage }: HostAccess) {
         round.phase === 'answering' &&
         round.eligible &&
         data.question === round.question
-      )
+      ) {
         return json(response, 409, {
           error: 'Проверь название. Одну песню можно назвать только один раз.',
         });
+      }
       if (
         kind === 'word-search' &&
         round.phase === 'answering' &&

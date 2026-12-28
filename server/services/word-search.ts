@@ -52,7 +52,9 @@ export function findWordSearchMatch(
   grid: ReturnType<typeof createWordSearch>,
   answer: string,
 ) {
-  if (!/^\d{1,2}(?:,\d{1,2})+$/u.test(answer)) return;
+  if (!/^\d{1,2}(?:,\d{1,2})+$/u.test(answer)) {
+    return;
+  }
   const cells = answer.split(',').map(Number);
   if (
     cells.length > maxWordSearchLength ||
@@ -62,9 +64,12 @@ export function findWordSearchMatch(
         cell >= grid.cells.length ||
         (index > 0 && !areWordSearchNeighbors(cells[index - 1], cell)),
     )
-  )
+  ) {
     return;
+  }
   const word = cells.map((cell) => grid.cells[cell]).join('');
   const title = grid.words.get(word);
-  if (title) return { title, cells };
+  if (title) {
+    return { title, cells };
+  }
 }

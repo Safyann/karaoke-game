@@ -19,7 +19,9 @@ export function SongPairAnswer({
       className={styles.answerChoices}
       onSubmit={(event) => {
         event.preventDefault();
-        if (answer && !busy) onAnswer(answer);
+        if (answer && !busy) {
+          onAnswer(answer);
+        }
       }}
     >
       <Field

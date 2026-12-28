@@ -10,9 +10,13 @@ export async function request<T>(
   { body, method, playerId, signal }: RequestOptions = {},
 ) {
   const headers = new Headers();
-  if (playerId) headers.set('X-Player-Id', playerId);
+  if (playerId) {
+    headers.set('X-Player-Id', playerId);
+  }
   const isRaw = body instanceof FormData || body instanceof Blob;
-  if (body && !isRaw) headers.set('Content-Type', 'application/json');
+  if (body && !isRaw) {
+    headers.set('Content-Type', 'application/json');
+  }
   let response: Response;
   try {
     response = await fetch(path, {

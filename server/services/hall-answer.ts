@@ -22,7 +22,9 @@ export function createHallAnswer(
 
   function results() {
     const votes = savedVotes ? [...savedVotes] : songs.map(() => 0);
-    for (const option of ballots.values()) votes[option] += 1;
+    for (const option of ballots.values()) {
+      votes[option] += 1;
+    }
     const maximum = Math.max(0, ...votes);
     return {
       votes,
@@ -55,14 +57,19 @@ export function createHallAnswer(
         sentStage !== stage ||
         !Number.isInteger(option) ||
         !songs[option]
-      )
+      ) {
         return false;
+      }
       if (stage === 'survey') {
-        if (ballots.has(playerId)) return ballots.get(playerId) === option;
+        if (ballots.has(playerId)) {
+          return ballots.get(playerId) === option;
+        }
         ballots.set(playerId, option);
       } else {
         const scope = player.team ?? playerId;
-        if (guesses.has(scope)) return guesses.get(scope)?.option === option;
+        if (guesses.has(scope)) {
+          return guesses.get(scope)?.option === option;
+        }
         guesses.set(scope, { id: playerId, option });
       }
       return true;

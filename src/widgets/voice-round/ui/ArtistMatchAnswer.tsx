@@ -1,8 +1,5 @@
 import { useState } from 'react';
-import type {
-  ArtistMatchBoard,
-  ArtistPair,
-} from '../../../../shared/game/artist-match';
+import type { ArtistMatchBoard } from '../../../../shared/game/artist-match';
 import { Button } from '../../../shared/ui';
 import styles from './ArtistMatch.module.css';
 
@@ -22,10 +19,14 @@ export function ArtistMatchAnswer({
   const complete = pairs.every((artist) => artist !== undefined);
 
   function match(artist: number) {
-    if (selected === undefined) return;
+    if (selected === undefined) {
+      return;
+    }
     setPairs((current) =>
       current.map((choice, index) => {
-        if (index === selected) return artist;
+        if (index === selected) {
+          return artist;
+        }
         return choice === artist ? undefined : choice;
       }),
     );
@@ -75,47 +76,5 @@ export function ArtistMatchAnswer({
         Отправить пары
       </Button>
     </div>
-  );
-}
-
-export function ArtistMatchOptions({ board }: { board: ArtistMatchBoard }) {
-  return (
-    <div className={styles.columns}>
-      <section className={styles.column}>
-        <h3>Песни</h3>
-        <ul>
-          {board.titles.map((title) => (
-            <li key={title}>{title}</li>
-          ))}
-        </ul>
-      </section>
-      <section className={styles.column}>
-        <h3>Исполнители</h3>
-        <ul>
-          {board.artists.map((artist) => (
-            <li key={artist}>{artist}</li>
-          ))}
-        </ul>
-      </section>
-    </div>
-  );
-}
-
-export function SongCredits({
-  songs,
-  label,
-}: {
-  songs: readonly ArtistPair[];
-  label: string;
-}) {
-  return (
-    <dl className={styles.solution} aria-label={label}>
-      {songs.map(({ title, artist }) => (
-        <div key={JSON.stringify([title, artist])}>
-          <dt>{title}</dt>
-          <dd>{artist}</dd>
-        </div>
-      ))}
-    </dl>
   );
 }

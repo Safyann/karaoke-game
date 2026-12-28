@@ -16,7 +16,9 @@ export async function readJson(
   let size = 0;
   for await (const chunk of request.iterator({ destroyOnReturn: false })) {
     size += chunk.length;
-    if (size > maxBytes) throw new Error('Слишком длинный запрос.');
+    if (size > maxBytes) {
+      throw new Error('Слишком длинный запрос.');
+    }
     chunks.push(chunk);
   }
   const data: unknown = JSON.parse(Buffer.concat(chunks).toString('utf8'));

@@ -25,7 +25,9 @@ export function createGameRoutes(
     /^\/api\/game-images\/([a-f0-9]+\.(?:png|jpg|webp))$/,
     async (request, response) => {
       const image = await readGameImage(request.params[0]);
-      if (!image) return json(response, 404, { error: 'Картинка не найдена.' });
+      if (!image) {
+        return json(response, 404, { error: 'Картинка не найдена.' });
+      }
       response.writeHead(200, {
         'Content-Type': image.type,
         'Cache-Control': 'public, max-age=31536000, immutable',
@@ -38,14 +40,16 @@ export function createGameRoutes(
     requireHost('Картинки загружает ведущий с компьютера.'),
     (request, response, next) => {
       parseImage(request, response, (error?: { status?: number }) => {
-        if (error?.status === 413)
+        if (error?.status === 413) {
           return json(response, 413, {
             error: 'Картинка должна быть не больше 4 МБ.',
           });
-        if (error)
+        }
+        if (error) {
           return json(response, 400, {
             error: 'Не удалось прочитать картинку.',
           });
+        }
         next();
       });
     },
@@ -53,10 +57,11 @@ export function createGameRoutes(
       const id = Buffer.isBuffer(request.body)
         ? await saveGameImage(request.body, request.headers['content-type'])
         : null;
-      if (!id)
+      if (!id) {
         return json(response, 400, {
           error: 'Выберите картинку в PNG, JPEG или WebP.',
         });
+      }
       return json(response, 201, { id });
     },
   );

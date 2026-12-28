@@ -22,20 +22,24 @@ export function readPublicHost({
   KARAOKE_PUBLIC_ORIGIN: origin,
   KARAOKE_HOST_PASSWORD: password,
 }: NodeJS.ProcessEnv): PublicHost | undefined {
-  if (origin === undefined && password === undefined) return;
+  if (origin === undefined && password === undefined) {
+    return;
+  }
   const url = URL.parse(origin ?? '');
   if (
     !url ||
     (origin !== url.origin && origin !== url.origin + '/') ||
     url.protocol !== 'https:'
-  )
+  ) {
     throw new Error(
       'В KARAOKE_PUBLIC_ORIGIN укажите публичный HTTPS-адрес без пути.',
     );
-  if (!password || password.length < 16 || password.length > 128)
+  }
+  if (!password || password.length < 16 || password.length > 128) {
     throw new Error(
       'В KARAOKE_HOST_PASSWORD укажите пароль длиной от 16 до 128 символов.',
     );
+  }
   return { origin: url.origin, password };
 }
 
@@ -78,7 +82,9 @@ export function createHostAccess(publicHost?: PublicHost) {
 
   function requireHost(error: string, status = 403): RequestHandler {
     return (request, response, next) => {
-      if (canManage(request)) return next();
+      if (canManage(request)) {
+        return next();
+      }
       return json(response, status, {
         error: publicHost && status === 403 ? 'Войдите как ведущий.' : error,
       });
@@ -86,10 +92,11 @@ export function createHostAccess(publicHost?: PublicHost) {
   }
 
   const login: RequestHandler = async (request, response) => {
-    if (!expectedPassword || request.headers.origin !== publicHost?.origin)
+    if (!expectedPassword || request.headers.origin !== publicHost?.origin) {
       return json(response, 403, {
         error: 'Откройте страницу входа ведущего.',
       });
+    }
 
     let data;
     try {
@@ -122,10 +129,14 @@ export function createHostAccess(publicHost?: PublicHost) {
 
     failedAttempts = 0;
     for (const [id, expiresAt] of sessions) {
-      if (expiresAt <= now) sessions.delete(id);
+      if (expiresAt <= now) {
+        sessions.delete(id);
+      }
     }
     const previousId = sessionId(request);
-    if (previousId) sessions.delete(previousId);
+    if (previousId) {
+      sessions.delete(previousId);
+    }
     const id = randomBytes(32).toString('hex');
     sessions.set(id, now + sessionLifetime);
     response.cookie(cookieName, id, {
@@ -136,10 +147,13 @@ export function createHostAccess(publicHost?: PublicHost) {
   };
 
   const logout: RequestHandler = (request, response) => {
-    if (!publicHost || request.headers.origin !== publicHost.origin)
+    if (!publicHost || request.headers.origin !== publicHost.origin) {
       return json(response, 403, { error: 'Откройте экран ведущего.' });
+    }
     const id = sessionId(request);
-    if (id) sessions.delete(id);
+    if (id) {
+      sessions.delete(id);
+    }
     response.clearCookie(cookieName, cookieOptions);
     return response.redirect(303, '/');
   };

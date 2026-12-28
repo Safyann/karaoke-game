@@ -12,6 +12,7 @@ export default defineConfig([
     languageOptions: { globals: globals.node },
   },
   ...tseslint.configs.recommended,
+  { rules: { curly: ['error', 'all'] } },
   {
     files: ['src/**/*.{ts,tsx}'],
     languageOptions: { globals: globals.browser },

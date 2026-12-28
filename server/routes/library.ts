@@ -26,7 +26,9 @@ export function createLibraryRoutes(
     '/api/library',
     (request, response, next) => {
       const origin = publicOrigin ?? `${protocol}://${request.headers.host}`;
-      if (request.headers.origin === origin) return next();
+      if (request.headers.origin === origin) {
+        return next();
+      }
       return json(response, 403, {
         error: 'Откройте форму загрузки из фонотеки.',
       });
@@ -42,8 +44,9 @@ export function createLibraryRoutes(
         typeof assetId !== 'string' ||
         !songDirectory.test(songId) ||
         !audioAsset.test(assetId)
-      )
+      ) {
         return next();
+      }
       return playAudio(request, response, songId, assetId);
     }),
   );

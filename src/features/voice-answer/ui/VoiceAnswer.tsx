@@ -66,14 +66,18 @@ export function VoiceAnswer({
   }
 
   function startListening() {
-    if (!SpeechRecognition || active.current) return;
+    if (!SpeechRecognition || active.current) {
+      return;
+    }
     const listening = new SpeechRecognition();
     active.current = listening;
     let heardWord = false;
     let dictationNeeded = false;
     listening.lang = 'ru-RU';
     listening.onresult = (event) => {
-      if (active.current !== listening) return;
+      if (active.current !== listening) {
+        return;
+      }
       const text = event.results[event.resultIndex][0].transcript
         .trim()
         .slice(0, maxLength);
@@ -82,22 +86,30 @@ export function VoiceAnswer({
       setStatus(text ? `Распознано: ${text}` : 'Скажи слово ещё раз.');
     };
     listening.onerror = ({ error }) => {
-      if (active.current !== listening) return;
+      if (active.current !== listening) {
+        return;
+      }
       dictationNeeded = [
         'not-allowed',
         'service-not-allowed',
         'audio-capture',
         'network',
       ].includes(error);
-      if (dictationNeeded) switchToDictation();
-      else setStatus('Слово не распознано. Попробуй ещё раз.');
+      if (dictationNeeded) {
+        switchToDictation();
+      } else {
+        setStatus('Слово не распознано. Попробуй ещё раз.');
+      }
     };
     listening.onend = () => {
-      if (active.current !== listening) return;
+      if (active.current !== listening) {
+        return;
+      }
       active.current = null;
       setMicrophonePhase('idle');
-      if (!heardWord && !dictationNeeded)
+      if (!heardWord && !dictationNeeded) {
         setStatus('Слово не распознано. Попробуй ещё раз.');
+      }
     };
     setTranscript('');
     try {
@@ -126,15 +138,20 @@ export function VoiceAnswer({
 
   function confirm(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!busy && microphonePhase === 'idle' && transcript.trim())
+    if (!busy && microphonePhase === 'idle' && transcript.trim()) {
       onAnswer(transcript.trim());
+    }
   }
 
   let microphoneLabel = useDictation
     ? 'Микрофон клавиатуры'
     : 'Включить микрофон';
-  if (microphonePhase === 'listening') microphoneLabel = 'Завершить запись';
-  if (microphonePhase === 'finishing') microphoneLabel = 'Распознаю ответ…';
+  if (microphonePhase === 'listening') {
+    microphoneLabel = 'Завершить запись';
+  }
+  if (microphonePhase === 'finishing') {
+    microphoneLabel = 'Распознаю ответ…';
+  }
 
   return (
     <form className={styles.form} onSubmit={confirm}>

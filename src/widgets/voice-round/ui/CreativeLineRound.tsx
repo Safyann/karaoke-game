@@ -1,42 +1,13 @@
-import { useState } from 'react';
-import { maxCreativeLineLength } from '../../../../shared/game/creative-line';
 import type { Round } from '../../../entities/room';
-import { Button, Field } from '../../../shared/ui';
+import { Button } from '../../../shared/ui';
 import styles from './VoiceRound.module.css';
+import { LineForm } from './LineForm';
 
-type CreativeLineControls = {
+export type CreativeLineControls = {
   busy: boolean;
   onWrite: (text: string) => void;
   onVote: (index: number) => void;
 };
-
-function LineForm({
-  onWrite,
-  busy,
-}: Pick<CreativeLineControls, 'onWrite' | 'busy'>) {
-  const [text, setText] = useState('');
-  return (
-    <form
-      className={styles.answerChoices}
-      onSubmit={(event) => {
-        event.preventDefault();
-        if (text.trim() && !busy) onWrite(text.trim());
-      }}
-    >
-      <Field
-        id="creative-line"
-        label="Твоя строчка"
-        value={text}
-        maxLength={maxCreativeLineLength}
-        required
-        onChange={(event) => setText(event.currentTarget.value)}
-      />
-      <Button type="submit" disabled={!text.trim() || busy}>
-        Отправить строчку
-      </Button>
-    </form>
-  );
-}
 
 export function CreativeLineRound({
   round,
@@ -46,7 +17,9 @@ export function CreativeLineRound({
   controls?: CreativeLineControls;
 }) {
   const creative = round.creativeLine;
-  if (!creative || !('line' in round)) return null;
+  if (!creative || !('line' in round)) {
+    return null;
+  }
   const { ballot } = creative;
   const canAct =
     controls &&
@@ -56,24 +29,28 @@ export function CreativeLineRound({
       ? controls
       : undefined;
   let cue = '';
-  if (round.phase === 'audio-ready')
+  if (round.phase === 'audio-ready') {
     cue = 'Послушайте фрагмент для вдохновения.';
+  }
   if (round.phase === 'answering') {
     cue = ballot
       ? 'Какая строчка понравилась больше всего?'
       : 'Придумайте одну новую строку на эту тему.';
-    if (controls && round.submitted)
+    if (controls && round.submitted) {
       cue = ballot ? 'Твой голос принят.' : 'Твоя строчка принята.';
-    if (controls && !round.eligible)
+    }
+    if (controls && !round.eligible) {
       cue = 'Ты сможешь принять участие в следующем задании.';
+    }
   }
   if (round.phase === 'revealed') {
-    if ((ballot?.length ?? 0) < 2)
+    if ((ballot?.length ?? 0) < 2) {
       cue = 'Для голосования нужно хотя бы две строчки.';
-    else if (!ballot?.some(({ result }) => result?.winner))
+    } else if (!ballot?.some(({ result }) => result?.winner)) {
       cue = 'Голосов не было.';
-    else
+    } else {
       cue = 'Авторы строчек с наибольшим числом голосов получают по 1 баллу.';
+    }
   }
   return (
     <div>

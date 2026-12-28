@@ -13,7 +13,9 @@ export function HallAnswerBoard({
   busy?: boolean;
 }) {
   const { hall } = round;
-  if (!hall) return null;
+  if (!hall) {
+    return null;
+  }
   const { stage, songs, results } = hall;
   const instruction =
     stage === 'survey'
@@ -49,7 +51,9 @@ export function HallAnswerBoard({
       </div>
     );
   }
-  if (stage === 'result') return null;
+  if (stage === 'result') {
+    return null;
+  }
 
   return (
     <div>

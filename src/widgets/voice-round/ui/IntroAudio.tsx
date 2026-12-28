@@ -40,8 +40,9 @@ export function IntroAudio({
 
   function enforceLimit() {
     const element = audio.current;
-    if (element && !element.paused && element.currentTime >= stopAt.current)
+    if (element && !element.paused && element.currentTime >= stopAt.current) {
       element.pause();
+    }
   }
 
   function watchLimit() {
@@ -54,7 +55,9 @@ export function IntroAudio({
   async function play(targetStep: number) {
     const element = audio.current;
     const target = introStages[targetStep];
-    if (!element || !target || starting || playing) return;
+    if (!element || !target || starting || playing) {
+      return;
+    }
     if (duration === undefined || duration < target.seconds) {
       setError(`Запись короче ${target.seconds} секунд.`);
       return;
@@ -65,16 +68,23 @@ export function IntroAudio({
       stopAt.current = target.seconds;
       element.currentTime = !ready && targetStep > step ? current.seconds : 0;
       await element.play();
-      if (audio.current !== element) return;
+      if (audio.current !== element) {
+        return;
+      }
       setPlaying(!element.paused && !element.ended);
       cancelAnimationFrame(frame.current);
       watchLimit();
-      if (ready || targetStep > step) onPlayback(targetStep);
+      if (ready || targetStep > step) {
+        onPlayback(targetStep);
+      }
     } catch {
-      if (audio.current === element)
+      if (audio.current === element) {
         setError('Не удалось воспроизвести отрывок.');
+      }
     } finally {
-      if (audio.current === element) setStarting(false);
+      if (audio.current === element) {
+        setStarting(false);
+      }
     }
   }
 

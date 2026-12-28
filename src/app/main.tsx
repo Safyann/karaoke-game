@@ -9,7 +9,9 @@ import './globals.css';
 import styles from './App.module.css';
 
 const root = document.getElementById('root');
-if (!root) throw new Error('Не найден контейнер приложения.');
+if (!root) {
+  throw new Error('Не найден контейнер приложения.');
+}
 const { page, canSignOut } = root.dataset;
 const isLibrary = page === 'library';
 const isEditor = page === 'editor';

@@ -20,14 +20,18 @@ export function AddSongForm({ onSaved }: { onSaved: (song: Song) => void }) {
       ({ id }) => id === event.currentTarget.value,
     );
     setTrackId(track?.id ?? '');
-    if (!track) return;
+    if (!track) {
+      return;
+    }
     setTitle(track.title);
     setArtist(track.artist);
   }
 
   async function importLyrics(event: ChangeEvent<HTMLInputElement>) {
     const file = event.currentTarget.files?.[0];
-    if (!file || busy) return;
+    if (!file || busy) {
+      return;
+    }
     if (file.size > 120000) {
       setMessage('Текст должен содержать до 30 000 символов.');
       return;
@@ -47,7 +51,9 @@ export function AddSongForm({ onSaved }: { onSaved: (song: Song) => void }) {
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (busy) return;
+    if (busy) {
+      return;
+    }
     const form = event.currentTarget;
     const data = new FormData(form);
     setBusy(true);

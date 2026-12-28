@@ -22,7 +22,9 @@ export function planTeamTurns(
   const turns = rounds.map((_, index) =>
     teamCount ? teamForPosition(index + 1, teamCount) : undefined,
   );
-  if (!teamCount) return { turns };
+  if (!teamCount) {
+    return { turns };
+  }
 
   for (let start = 0; start < rounds.length;) {
     const first = rounds[start];
@@ -32,8 +34,9 @@ export function planTeamTurns(
     }
 
     let end = start + 1;
-    while (startsSongTurn(rounds[end]) && rounds[end].kind === first.kind)
+    while (startsSongTurn(rounds[end]) && rounds[end].kind === first.kind) {
       end += 1;
+    }
     if ((end - start) % teamCount !== 0) {
       return {
         turns,

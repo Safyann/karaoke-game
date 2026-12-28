@@ -35,7 +35,9 @@ export function useRoomSync<T>(
           setConnectionError((error as Error).message);
         }
       }
-      if (!controller.signal.aborted) timer = setTimeout(poll, 750);
+      if (!controller.signal.aborted) {
+        timer = setTimeout(poll, 750);
+      }
     }
     void poll();
     return () => {
@@ -45,7 +47,9 @@ export function useRoomSync<T>(
   }, [read]);
 
   async function mutate(action: () => Promise<T>) {
-    if (mutationPending.current) return false;
+    if (mutationPending.current) {
+      return false;
+    }
     mutationPending.current = true;
     revision.current += 1;
     setBusy(true);

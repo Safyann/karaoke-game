@@ -11,7 +11,9 @@ import type {
 
 function syncClock<T extends HostRoom | PlayerRoom>(snapshot: T): T {
   const { round } = snapshot;
-  if (round.phase !== 'answering') return snapshot;
+  if (round.phase !== 'answering') {
+    return snapshot;
+  }
   return {
     ...snapshot,
     round: {
@@ -126,16 +128,18 @@ export function restoreSession(invitedCode: string): PlayerSession | null {
     const session = JSON.parse(
       sessionStorage.getItem('karaoke-session') ?? 'null',
     ) as PlayerSession | null;
-    if (session)
+    if (session) {
       return !invitedCode || session.code === invitedCode ? session : null;
+    }
     const previous = JSON.parse(
       sessionStorage.getItem('karaoke-last-join') ?? 'null',
     ) as {
       roomCode: string;
       name: string;
     } | null;
-    if (!previous || (invitedCode && invitedCode !== previous.roomCode))
+    if (!previous || (invitedCode && invitedCode !== previous.roomCode)) {
       return null;
+    }
     const playerId = sessionStorage.getItem(
       `karaoke-player:${previous.roomCode}`,
     );

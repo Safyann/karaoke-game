@@ -13,7 +13,9 @@ export function AuctionStatus({
   busy?: boolean;
 }) {
   const { auction } = round;
-  if (!auction) return null;
+  if (!auction) {
+    return null;
+  }
   if (auction.stage === 'bidding') {
     return (
       <>
@@ -47,8 +49,9 @@ export function AuctionStatus({
     );
   }
   if (auction.stage === 'result') {
-    if (auction.winner)
+    if (auction.winner) {
       return <p role="status">{auction.winner} получает 1 балл.</p>;
+    }
     return (
       <p role="status">
         {auction.bidCount ? 'Песню не угадали.' : 'Ставок не было.'}
@@ -56,7 +59,9 @@ export function AuctionStatus({
     );
   }
   const { current } = auction;
-  if (!current) return null;
+  if (!current) {
+    return null;
+  }
   return (
     <p role="status">
       <strong>{current.label}</strong> · {current.seconds} с.

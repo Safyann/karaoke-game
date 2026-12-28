@@ -36,14 +36,18 @@ export function EditorPage() {
   const titleRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
-    if (selection.focusTitle) titleRef.current?.focus();
+    if (selection.focusTitle) {
+      titleRef.current?.focus();
+    }
   }, [selection]);
 
   useEffect(() => {
     const controller = new AbortController();
     void loadGameCatalog(controller.signal).then(
       ({ custom, presets }) => {
-        if (controller.signal.aborted) return;
+        if (controller.signal.aborted) {
+          return;
+        }
         setGames((current) => [
           ...current,
           ...custom.filter(({ id }) => !current.some((game) => game.id === id)),
@@ -51,11 +55,15 @@ export function EditorPage() {
         setPresets(presets);
       },
       (failure: Error) => {
-        if (!controller.signal.aborted) setCatalogError(failure.message);
+        if (!controller.signal.aborted) {
+          setCatalogError(failure.message);
+        }
       },
     );
     void loadSongs(controller.signal).then(setSongs, (failure: Error) => {
-      if (!controller.signal.aborted) setSongError(failure.message);
+      if (!controller.signal.aborted) {
+        setSongError(failure.message);
+      }
     });
     return () => controller.abort();
   }, []);

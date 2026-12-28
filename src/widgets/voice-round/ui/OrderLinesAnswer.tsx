@@ -30,7 +30,9 @@ export function OrderLinesAnswer({
     setOrderedLines((current) => {
       const index = current.indexOf(line);
       const destination = index + offset;
-      if (destination < 0 || destination >= current.length) return current;
+      if (destination < 0 || destination >= current.length) {
+        return current;
+      }
       const next = [...current];
       [next[index], next[destination]] = [next[destination], next[index]];
       return next;

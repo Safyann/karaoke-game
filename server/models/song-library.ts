@@ -81,11 +81,12 @@ export async function readUpload(request: IncomingMessage) {
   const chunks: Buffer[] = [];
   for await (const chunk of request.iterator({ destroyOnReturn: false })) {
     size += chunk.length;
-    if (size > maxUpload)
+    if (size > maxUpload) {
       throw new LibraryError(
         413,
         'Материалы одной песни должны занимать до 100 МБ.',
       );
+    }
     chunks.push(chunk);
   }
   try {
@@ -103,8 +104,9 @@ async function readManifest(id: string): Promise<Song | null> {
       await readFile(join(libraryPath, id, 'song.json'), 'utf8'),
     ) as Song;
   } catch (error) {
-    if (error instanceof Error && 'code' in error && error.code === 'ENOENT')
+    if (error instanceof Error && 'code' in error && error.code === 'ENOENT') {
       return null;
+    }
     throw error;
   }
 }
@@ -116,7 +118,9 @@ export function getSong(id: string) {
 export async function listSongs() {
   const entries = await readdir(libraryPath, { withFileTypes: true }).catch(
     (error) => {
-      if (error.code === 'ENOENT') return [];
+      if (error.code === 'ENOENT') {
+        return [];
+      }
       throw error;
     },
   );
@@ -166,17 +170,19 @@ export async function saveSong(form: FormData) {
     for (const file of files) {
       const extension = extname(file.name).toLowerCase();
       const type = mediaTypes.get(extension);
-      if (!type)
+      if (!type) {
         throw new LibraryError(
           415,
           `Формат файла «${file.name}» не поддерживается.`,
         );
+      }
       const id = `${randomUUID()}${extension}`;
       uploads.push({ file, asset: { id, kind, name: file.name, type } });
     }
   }
-  if (!lyrics && uploads.length === 0)
+  if (!lyrics && uploads.length === 0) {
     throw new LibraryError(400, 'Добавьте аудио или текст песни.');
+  }
   const id = randomUUID();
   const song: Song = {
     id,
@@ -207,7 +213,9 @@ export async function saveSong(form: FormData) {
 
 function parseRange(range: string, size: number) {
   const match = /^bytes=(\d*)-(\d*)$/.exec(range);
-  if (!match || (!match[1] && !match[2])) return null;
+  if (!match || (!match[1] && !match[2])) {
+    return null;
+  }
   const start = match[1]
     ? Number(match[1])
     : Math.max(0, size - Number(match[2]));
@@ -224,7 +232,9 @@ export async function streamAudio(
 ) {
   const song = await readManifest(songId);
   const asset = song?.assets.find(({ id }) => id === assetId);
-  if (!asset) return json(response, 404, { error: 'Аудио не найдено.' });
+  if (!asset) {
+    return json(response, 404, { error: 'Аудио не найдено.' });
+  }
   const file = join(libraryPath, songId, asset.id);
   const { size } = await stat(file);
   const headers: OutgoingHttpHeaders = {

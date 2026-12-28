@@ -49,15 +49,22 @@ export function createFinalWager(players: ReadonlyMap<string, Player>) {
         !Number.isSafeInteger(stake) ||
         stake < 0 ||
         stake > entrant.balance
-      )
+      ) {
         return false;
-      if (entrant.stake !== undefined) return entrant.stake === stake;
-      if (stage !== 'bet') return false;
+      }
+      if (entrant.stake !== undefined) {
+        return entrant.stake === stake;
+      }
+      if (stage !== 'bet') {
+        return false;
+      }
       entrant.stake = stake;
       return true;
     },
     closeBets() {
-      for (const entrant of all) entrant.stake ??= 0;
+      for (const entrant of all) {
+        entrant.stake ??= 0;
+      }
       stage = 'clip';
     },
     openGuessing() {
@@ -65,8 +72,9 @@ export function createFinalWager(players: ReadonlyMap<string, Player>) {
     },
     guess(playerId: string, correct: boolean) {
       const entrant = members.get(playerId);
-      if (stage !== 'guess' || !entrant || entrant.correct !== undefined)
+      if (stage !== 'guess' || !entrant || entrant.correct !== undefined) {
         return false;
+      }
       entrant.correct = correct;
       return true;
     },
@@ -75,7 +83,9 @@ export function createFinalWager(players: ReadonlyMap<string, Player>) {
         for (const entrant of all) {
           const stake = entrant.stake ?? 0;
           entrant.delta = entrant.correct ? stake : -stake;
-          if (entrant.delta > 0) entrant.members[0].score += stake;
+          if (entrant.delta > 0) {
+            entrant.members[0].score += stake;
+          }
           if (entrant.delta < 0) {
             let remaining = stake;
             for (const player of entrant.members) {

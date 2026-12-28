@@ -11,16 +11,23 @@ export function MusicBingoBoard({
   busy?: boolean;
 }) {
   const { bingo } = round;
-  if (!bingo) return null;
+  if (!bingo) {
+    return null;
+  }
   let cue = 'Слушайте фрагмент.';
   if (round.phase === 'answering') {
     cue = onMark
       ? 'Какую песню вы услышали? Нажмите на её клетку.'
       : 'Игроки отмечают услышанную песню.';
-    if (bingo.feedback === 'correct') cue = 'Песня отмечена.';
-    if (bingo.feedback === 'wrong')
+    if (bingo.feedback === 'correct') {
+      cue = 'Песня отмечена.';
+    }
+    if (bingo.feedback === 'wrong') {
       cue = 'Звучала другая песня. Дождитесь следующего фрагмента.';
-    if (onMark && !bingo.card) cue = 'В этом раунде можно наблюдать за игрой.';
+    }
+    if (onMark && !bingo.card) {
+      cue = 'В этом раунде можно наблюдать за игрой.';
+    }
   } else if (round.phase === 'revealed') {
     cue = bingo.winner
       ? 'Бинго! ' + bingo.winner + ' получает 1 балл.'

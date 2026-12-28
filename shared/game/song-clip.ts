@@ -11,8 +11,12 @@ export function singFreezeStage(
   elapsed: number,
   duration: number,
 ): SingFreezeStage {
-  if (elapsed < duration / 3) return 'sing';
-  if (elapsed < (duration * 2) / 3) return 'silent';
+  if (elapsed < duration / 3) {
+    return 'sing';
+  }
+  if (elapsed < (duration * 2) / 3) {
+    return 'silent';
+  }
   return 'resume';
 }
 

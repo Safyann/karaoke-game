@@ -8,8 +8,9 @@ import { readPublicHost } from './middlewares/access.ts';
 const port = Number(process.env.PORT ?? 3000);
 const publicHost = readPublicHost(process.env);
 const { HTTPS_CERT_FILE: certFile, HTTPS_KEY_FILE: keyFile } = process.env;
-if (Boolean(certFile) !== Boolean(keyFile))
+if (Boolean(certFile) !== Boolean(keyFile)) {
   throw new Error('Укажите оба файла HTTPS.');
+}
 const protocol = certFile ? 'https' : 'http';
 const networkAddresses = Object.entries(networkInterfaces()).flatMap(
   ([name, addresses]) =>
@@ -49,8 +50,9 @@ const server =
 
 function listeningPort() {
   const address = server.address();
-  if (!address || typeof address === 'string')
+  if (!address || typeof address === 'string') {
     throw new Error('Сервер не открыл TCP-порт.');
+  }
   return address.port;
 }
 
@@ -62,8 +64,9 @@ server.listen(port, '0.0.0.0', () => {
   }
   const actualPort = listeningPort();
   console.log(`Экран ведущего: ${protocol}://127.0.0.1:${actualPort}`);
-  if (preferredAddress)
+  if (preferredAddress) {
     console.log(
       `Вход с телефона: ${protocol}://${preferredAddress.address}:${actualPort}/join`,
     );
+  }
 });

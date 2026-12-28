@@ -14,11 +14,14 @@ export function createVolumeTracker() {
         level > 1 ||
         elapsedMs < 0 ||
         elapsedMs >= durationMs
-      )
+      ) {
         return false;
+      }
       const bucket = Math.floor(elapsedMs / volumeBucketMs);
       const previous = players.get(id);
-      if (previous && bucket <= previous.lastBucket) return false;
+      if (previous && bucket <= previous.lastBucket) {
+        return false;
+      }
       const bucketStart = bucket * volumeBucketMs;
       const { min, max } = volumeZoneAt(bucketStart);
       const hit = level >= min && level <= max;

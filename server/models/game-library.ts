@@ -89,7 +89,9 @@ function isReleaseYear(value: unknown): value is number {
 }
 
 function parseSongClip(value: unknown): SongClip | undefined {
-  if (!isRecord(value)) return;
+  if (!isRecord(value)) {
+    return;
+  }
   const songId = text(value.songId);
   const audioAssetId = text(value.audioAssetId);
   const { startSeconds, endSeconds } = value;
@@ -103,14 +105,16 @@ function parseSongClip(value: unknown): SongClip | undefined {
     startSeconds < 0 ||
     endSeconds <= startSeconds ||
     endSeconds > maxAudioStartSeconds
-  )
+  ) {
     return;
+  }
   return { songId, audioAssetId, startSeconds, endSeconds };
 }
 
 function parseQuestion(value: unknown, index: number): GameQuestion {
-  if (!isRecord(value))
+  if (!isRecord(value)) {
     throw new GameValidationError(`Заполните задание ${index + 1}.`);
+  }
   const line = text(value.line);
   const songId = text(value.songId);
   const kind = value.kind ?? 'missing-word';
@@ -226,12 +230,13 @@ function parseQuestion(value: unknown, index: number): GameQuestion {
       !first ||
       !second ||
       first.songId === second.songId
-    )
+    ) {
       throw new GameValidationError(
         kind === 'original-cover'
           ? `Выберите оригинал и кавер из двух карточек и укажите границы фрагментов в задании ${index + 1}.`
           : `Выберите два фрагмента разных песен и укажите их границы в задании ${index + 1}.`,
       );
+    }
     return {
       kind,
       line:
@@ -244,19 +249,21 @@ function parseQuestion(value: unknown, index: number): GameQuestion {
   }
   if (kind === 'hall-answer') {
     const { songIds, hallVoteCounts } = value;
-    if (!line || line.length > 300 || songSection !== undefined)
+    if (!line || line.length > 300 || songSection !== undefined) {
       throw new GameValidationError(
         `Укажите вопрос для зала в задании ${index + 1}.`,
       );
+    }
     if (
       !Array.isArray(songIds) ||
       songIds.length !== hallOptionsSize ||
       new Set(songIds).size !== hallOptionsSize ||
       !songIds.every((id) => typeof id === 'string' && gameId.test(id))
-    )
+    ) {
       throw new GameValidationError(
         `Выберите три разные песни в задании ${index + 1}.`,
       );
+    }
     if (
       hallVoteCounts !== undefined &&
       (!Array.isArray(hallVoteCounts) ||
@@ -271,10 +278,11 @@ function parseQuestion(value: unknown, index: number): GameQuestion {
         !Number.isSafeInteger(
           hallVoteCounts.reduce((sum, votes) => sum + votes, 0),
         ))
-    )
+    ) {
       throw new GameValidationError(
         `Укажите число голосов за все три песни и хотя бы один голос в задании ${index + 1}.`,
       );
+    }
     return {
       kind,
       line,
@@ -285,19 +293,21 @@ function parseQuestion(value: unknown, index: number): GameQuestion {
   }
   if (kind === 'topic-blitz') {
     const songIds: unknown = value.songIds ?? [];
-    if (!line || line.length > 300 || songSection !== undefined)
+    if (!line || line.length > 300 || songSection !== undefined) {
       throw new GameValidationError(
         `Укажите тему блица до 300 символов в задании ${index + 1}.`,
       );
+    }
     if (
       !Array.isArray(songIds) ||
       songIds.length > maxBlitzExamples ||
       new Set(songIds).size !== songIds.length ||
       !songIds.every((id) => typeof id === 'string' && gameId.test(id))
-    )
+    ) {
       throw new GameValidationError(
         `Для блица можно выбрать до трёх разных песен в задании ${index + 1}.`,
       );
+    }
     return { kind, line, answer: '', songIds };
   }
   const isVolume = kind === 'voice-volume';
@@ -350,17 +360,19 @@ function parseQuestion(value: unknown, index: number): GameQuestion {
     );
   }
   const lineLimit = songSection ? maxSongSectionLength : 300;
-  if (songId && !gameId.test(songId))
+  if (songId && !gameId.test(songId)) {
     throw new GameValidationError('Выберите песню из фонотеки.');
+  }
   let groupSongIds: string[] | undefined;
   const explanation = kind === 'song-common' ? text(value.explanation) : '';
   if (
     kind === 'song-common' &&
     (!explanation || explanation.length > maxGroupExplanationLength)
-  )
+  ) {
     throw new GameValidationError(
       `Объясните общий признак в задании ${index + 1}.`,
     );
+  }
   if (
     kind === 'word-search' ||
     kind === 'artist-match' ||
@@ -417,10 +429,11 @@ function parseQuestion(value: unknown, index: number): GameQuestion {
       ...(songId && { songId }),
     };
   }
-  if (kind === 'hum-song' && !songId)
+  if (kind === 'hum-song' && !songId) {
     throw new GameValidationError(
       `Выберите песню из фонотеки для задания ${index + 1}.`,
     );
+  }
   if (
     !isVolume &&
     !isPerformance &&
@@ -434,14 +447,16 @@ function parseQuestion(value: unknown, index: number): GameQuestion {
       `Укажите правильный ответ до 80 символов для задания ${index + 1}.`,
     );
   }
-  if (isCreativeLine && (!line || line.length > lineLimit))
+  if (isCreativeLine && (!line || line.length > lineLimit)) {
     throw new GameValidationError(
       `Добавьте тему для новой строчки в задании ${index + 1}, до ${lineLimit} символов.`,
     );
-  if (isEmotion && (!line || line.length > lineLimit))
+  }
+  if (isEmotion && (!line || line.length > lineLimit)) {
     throw new GameValidationError(
       `Добавьте манеру исполнения в задании ${index + 1}, до ${lineLimit} символов.`,
     );
+  }
   if (isVolume && (!line || line.length > maxSongSectionLength)) {
     throw new GameValidationError(
       `Добавьте текст для пения в задании ${index + 1}.`,
@@ -550,8 +565,9 @@ function parseQuestion(value: unknown, index: number): GameQuestion {
       `Выберите песню с минусовкой для задания ${index + 1}.`,
     );
   }
-  if (songSection && !songId)
+  if (songSection && !songId) {
     throw new GameValidationError(`Выберите песню для задания ${index + 1}.`);
+  }
   const audioStartSeconds = value.audioStartSeconds;
   const audioEndSeconds = value.audioEndSeconds;
   const isChorus = kind === 'finish-chorus';
@@ -579,14 +595,18 @@ function parseQuestion(value: unknown, index: number): GameQuestion {
       choices.some((choice) => !choice || choice.length > 80))
   ) {
     let message = 'нужны три разные строки, включая правильную.';
-    if (kind === 'guess-artist')
+    if (kind === 'guess-artist') {
       message = 'нужны три разных исполнителя, включая правильного.';
-    if (kind === 'guess-film')
+    }
+    if (kind === 'guess-film') {
       message = 'нужны три разных названия, включая правильное.';
-    if (kind === 'song-common')
+    }
+    if (kind === 'song-common') {
       message = 'нужны три разных признака, включая правильный.';
-    if (kind === 'odd-line')
+    }
+    if (kind === 'odd-line') {
       message = 'нужны три разные строки куплета и одна лишняя.';
+    }
     throw new GameValidationError(`Для задания ${index + 1} ${message}`);
   }
   const audioContinuationEndSeconds = value.audioContinuationEndSeconds;
@@ -649,28 +669,55 @@ function parseQuestion(value: unknown, index: number): GameQuestion {
     );
   }
   let prompt = line;
-  if (kind === 'backing-track')
+  if (kind === 'backing-track') {
     prompt = 'Послушайте минусовку и назовите песню.';
-  if (kind === 'intro-song') prompt = 'Послушайте вступление и назовите песню.';
-  if (isWager) prompt = 'Угадайте песню по фрагменту.';
-  if (isAuction) prompt = 'За сколько секунд вы узнаете песню?';
-  if (kind === 'chorus-song') prompt = 'Послушайте припев и назовите песню.';
-  if (kind === 'voice-only')
+  }
+  if (kind === 'intro-song') {
+    prompt = 'Послушайте вступление и назовите песню.';
+  }
+  if (isWager) {
+    prompt = 'Угадайте песню по фрагменту.';
+  }
+  if (isAuction) {
+    prompt = 'За сколько секунд вы узнаете песню?';
+  }
+  if (kind === 'chorus-song') {
+    prompt = 'Послушайте припев и назовите песню.';
+  }
+  if (kind === 'voice-only') {
     prompt = 'Послушайте вокальный фрагмент и назовите песню.';
-  if (isChorus) prompt = 'Какую строку поют дальше?';
-  if (kind === 'guess-artist') prompt = 'Кто исполняет этот фрагмент?';
-  if (kind === 'guess-decade') prompt = 'В каком десятилетии вышла эта запись?';
-  if (kind === 'guess-film')
+  }
+  if (isChorus) {
+    prompt = 'Какую строку поют дальше?';
+  }
+  if (kind === 'guess-artist') {
+    prompt = 'Кто исполняет этот фрагмент?';
+  }
+  if (kind === 'guess-decade') {
+    prompt = 'В каком десятилетии вышла эта запись?';
+  }
+  if (kind === 'guess-film') {
     prompt = 'В каком фильме, мультфильме или сериале звучит эта песня?';
-  if (kind === 'song-common') prompt = 'Выберите общий признак.';
-  if (kind === 'pantomime') prompt = 'Угадайте песню по жестам.';
-  if (kind === 'hum-song') prompt = 'Угадайте песню по мелодии.';
-  if (kind === 'sing-freeze')
+  }
+  if (kind === 'song-common') {
+    prompt = 'Выберите общий признак.';
+  }
+  if (kind === 'pantomime') {
+    prompt = 'Угадайте песню по жестам.';
+  }
+  if (kind === 'hum-song') {
+    prompt = 'Угадайте песню по мелодии.';
+  }
+  if (kind === 'sing-freeze') {
     prompt = 'Пойте под запись. Когда звук пропадёт, продолжайте про себя.';
-  if (kind === 'karaoke-relay')
+  }
+  if (kind === 'karaoke-relay') {
     prompt =
       'Пойте по очереди под запись. На середине фрагмента передайте ход.';
-  if (kind === 'odd-line') prompt = 'Какая строка из другой песни?';
+  }
+  if (kind === 'odd-line') {
+    prompt = 'Какая строка из другой песни?';
+  }
   return {
     kind,
     line: prompt,
@@ -711,12 +758,15 @@ function parseQuestion(value: unknown, index: number): GameQuestion {
 
 function validateSongRounds(questions: GameQuestion[]) {
   for (const [index, question] of questions.entries()) {
-    if (!question.songSection) continue;
+    if (!question.songSection) {
+      continue;
+    }
     if (
       question.songSection === 'chorus' &&
       questions[index - 1]?.songSection === 'verse'
-    )
+    ) {
       continue;
+    }
     const chorus = questions[index + 1];
     if (
       question.songSection !== 'verse' ||
@@ -745,10 +795,13 @@ async function attachSongData(questions: [GameQuestion, ...GameQuestion[]]) {
   );
   for (const id of sources) {
     const song = await getSong(id);
-    if (!song)
+    if (!song) {
       throw new GameValidationError('Песня из фонотеки больше недоступна.');
+    }
     for (const question of questions) {
-      if (question.songId !== id) continue;
+      if (question.songId !== id) {
+        continue;
+      }
       if (
         question.kind === 'hum-song' ||
         question.kind === 'creative-line' ||
@@ -759,7 +812,9 @@ async function attachSongData(questions: [GameQuestion, ...GameQuestion[]]) {
         question.answer = song.title;
         question.songArtist = song.artist;
       }
-      if (!isAudioQuestion(question.kind)) continue;
+      if (!isAudioQuestion(question.kind)) {
+        continue;
+      }
       if (usesSongRecording(question.kind)) {
         const vocalsOnly = question.kind === 'voice-only';
         const asset = song.assets.find(
@@ -769,20 +824,26 @@ async function attachSongData(questions: [GameQuestion, ...GameQuestion[]]) {
               ? kind === 'vocal'
               : kind === 'track' || kind === 'excerpt'),
         );
-        if (!asset)
+        if (!asset) {
           throw new GameValidationError(
             vocalsOnly
               ? `Выберите вокальный фрагмент из карточки «${song.title}».`
               : `Выберите трек или отрывок из карточки «${song.title}».`,
           );
-        if (question.kind === 'guess-decade' || question.kind === 'guess-film')
+        }
+        if (
+          question.kind === 'guess-decade' ||
+          question.kind === 'guess-film'
+        ) {
           question.songTitle = song.title;
+        }
       } else {
         const backing = song.assets.find(({ kind }) => kind === 'backing');
-        if (!backing)
+        if (!backing) {
           throw new GameValidationError(
             `У песни «${song.title}» нет минусовки.`,
           );
+        }
         question.audioAssetId = backing.id;
       }
     }
@@ -821,10 +882,11 @@ export async function validateGame(
   }
   const [first, ...rest] = questions.map(parseQuestion);
   const parsed: [GameQuestion, ...GameQuestion[]] = [first, ...rest];
-  if (parsed.slice(0, -1).some(({ kind }) => kind === 'final-wager'))
+  if (parsed.slice(0, -1).some(({ kind }) => kind === 'final-wager')) {
     throw new GameValidationError(
       'Поставьте финальную ставку последним заданием.',
     );
+  }
   validateSongRounds(parsed);
   for (const [index, question] of parsed.entries()) {
     if (question.timeline) {
@@ -879,10 +941,11 @@ export async function validateGame(
         const recordingKeys = labels.map(({ title, artist }) =>
           [title, artist].map(wordSearchTitle).join('|'),
         );
-        if (new Set(recordingKeys).size !== bingoCardSize)
+        if (new Set(recordingKeys).size !== bingoCardSize) {
           throw new GameValidationError(
             `В бинго нужны девять разных песен в задании ${index + 1}.`,
           );
+        }
         question.bingoSongs = labels;
       } else if (question.kind === 'song-moments') {
         question.songTitle = titles[0];
@@ -900,10 +963,11 @@ export async function validateGame(
         question.answer = titles[0];
         question.recordingArtists = [original, cover];
       } else {
-        if (keys[0] === keys[1])
+        if (keys[0] === keys[1]) {
           throw new GameValidationError(
             `Выберите песни с разными названиями в задании ${index + 1}.`,
           );
+        }
         question.answer = titles.join('\n');
       }
     }
@@ -927,10 +991,11 @@ export async function validateGame(
               [title, artist].map(wordSearchTitle).join('|'),
             ),
           ).size !== hallOptionsSize
-        )
+        ) {
           throw new GameValidationError(
             `В задании ${index + 1} нужны три разные песни из фонотеки.`,
           );
+        }
         question.hallSongs = labels;
         continue;
       }
@@ -938,10 +1003,11 @@ export async function validateGame(
         question.blitzExamples = songs.flatMap((song) =>
           song?.title ? [{ title: song.title, artist: song.artist }] : [],
         );
-        if (question.blitzExamples.length !== question.songIds.length)
+        if (question.blitzExamples.length !== question.songIds.length) {
           throw new GameValidationError(
             `Песня для примера в задании ${index + 1} больше недоступна.`,
           );
+        }
         continue;
       }
       if (question.kind === 'song-common') {
@@ -956,10 +1022,11 @@ export async function validateGame(
         if (
           group.length !== songGroupSize ||
           new Set(recordings).size !== songGroupSize
-        )
+        ) {
           throw new GameValidationError(
             `Проверьте, что выбраны три разные записи с названиями и исполнителями в задании ${index + 1}.`,
           );
+        }
         question.songGroup = group;
         continue;
       }
@@ -1001,20 +1068,26 @@ export async function validateGame(
 }
 
 export async function readGame(id: string): Promise<SavedGame | null> {
-  if (!gameId.test(id)) return null;
+  if (!gameId.test(id)) {
+    return null;
+  }
   try {
     return JSON.parse(
       await readFile(join(storage, `${id}.json`), 'utf8'),
     ) as SavedGame;
   } catch (error) {
-    if (isMissing(error)) return null;
+    if (isMissing(error)) {
+      return null;
+    }
     throw error;
   }
 }
 
 export async function listCustomGames() {
   const files = await readdir(storage).catch((error: unknown) => {
-    if (isMissing(error)) return [];
+    if (isMissing(error)) {
+      return [];
+    }
     throw error;
   });
   const games = await Promise.all(
@@ -1046,9 +1119,13 @@ export async function loadPresets(): Promise<readonly GameTheme[]> {
       : [];
   });
   return gamePresets.map((game) => {
-    if (!game.ready || !audio.length) return game;
+    if (!game.ready || !audio.length) {
+      return game;
+    }
     const finaleStart = roundStarts(game.questions).at(-1);
-    if (!finaleStart) return game;
+    if (!finaleStart) {
+      return game;
+    }
     const [firstQuestion, ...remainingQuestions] = game.questions;
     return {
       ...game,
@@ -1073,7 +1150,9 @@ export function saveGame(
 ) {
   const job = writeQueue.then(async () => {
     const current = edit ? await readGame(edit.id) : null;
-    if (edit && (!current || edit.revision !== current.revision)) return null;
+    if (edit && (!current || edit.revision !== current.revision)) {
+      return null;
+    }
     const id = current?.id ?? randomUUID();
     const game: SavedGame = {
       ...draft,

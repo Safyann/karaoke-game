@@ -59,16 +59,20 @@ export function createRequestHandler(
 
   app.get('/favicon.ico', (_request, response) => response.status(204).end());
   app.get('/', (request, response) => {
-    if (access.isHost(request))
+    if (access.isHost(request)) {
       return serveClient(response, 'host', !!publicHost);
+    }
     return serveClient(response, publicHost ? 'login' : 'join');
   });
   app.get('/join', (_request, response) => serveClient(response, 'join'));
   for (const page of ['library', 'editor'] as const) {
     app.get(`/${page}`, (request, response, next) => {
-      if (access.isHost(request))
+      if (access.isHost(request)) {
         return serveClient(response, page, !!publicHost);
-      if (publicHost) return response.redirect('/');
+      }
+      if (publicHost) {
+        return response.redirect('/');
+      }
       return notFound(request, response, next);
     });
   }
@@ -78,10 +82,14 @@ export function createRequestHandler(
     const content = await readFile(
       new URL(`../dist/assets/${fileName}`, import.meta.url),
     ).catch((error) => {
-      if (error.code !== 'ENOENT') throw error;
+      if (error.code !== 'ENOENT') {
+        throw error;
+      }
       return null;
     });
-    if (!content) return json(response, 404, { error: 'Файл не найден.' });
+    if (!content) {
+      return json(response, 404, { error: 'Файл не найден.' });
+    }
     response.writeHead(200, {
       'Content-Type': assetTypes.get(extension) ?? 'application/octet-stream',
       'Cache-Control': 'public, max-age=31536000, immutable',

@@ -9,19 +9,6 @@ import type { WordSearchProgress } from '../../../../shared/game/word-search';
 import { Button } from '../../../shared/ui';
 import styles from './WordSearch.module.css';
 
-export function WordSearchBoard({ search }: { search: WordSearchProgress }) {
-  const found = new Set(search.found.flatMap(({ cells }) => cells));
-  return (
-    <div className={styles.grid} role="group" aria-label="Сетка букв">
-      {search.cells.map((letter, index) => (
-        <span key={index} className={styles.cell} data-found={found.has(index)}>
-          {letter}
-        </span>
-      ))}
-    </div>
-  );
-}
-
 interface WordSearchAnswerProps {
   search: WordSearchProgress;
   busy: boolean;
@@ -39,37 +26,52 @@ export function WordSearchAnswer({
   const found = new Set(search.found.flatMap(({ cells }) => cells));
 
   function chooseCell(index: number) {
-    if (busy) return;
+    if (busy) {
+      return;
+    }
     setPath((current) => {
       const last = current.at(-1);
-      if (last === index) return current.slice(0, -1);
-      if (last === undefined) return [index];
+      if (last === index) {
+        return current.slice(0, -1);
+      }
+      if (last === undefined) {
+        return [index];
+      }
       if (
         current.length >= maxWordSearchLength ||
         current.includes(index) ||
         !areWordSearchNeighbors(index, last)
-      )
+      ) {
         return current;
+      }
       return [...current, index];
     });
   }
 
   function moveFocus(event: KeyboardEvent<HTMLButtonElement>, index: number) {
     let destination = index;
-    if (event.key === 'ArrowLeft' && index % wordSearchSize > 0) destination--;
+    if (event.key === 'ArrowLeft' && index % wordSearchSize > 0) {
+      destination--;
+    }
     if (
       event.key === 'ArrowRight' &&
       index % wordSearchSize < wordSearchSize - 1
-    )
+    ) {
       destination++;
-    if (event.key === 'ArrowUp') destination -= wordSearchSize;
-    if (event.key === 'ArrowDown') destination += wordSearchSize;
+    }
+    if (event.key === 'ArrowUp') {
+      destination -= wordSearchSize;
+    }
+    if (event.key === 'ArrowDown') {
+      destination += wordSearchSize;
+    }
     if (
       destination === index ||
       destination < 0 ||
       destination >= search.cells.length
-    )
+    ) {
       return;
+    }
     event.preventDefault();
     grid.current
       ?.querySelector<HTMLButtonElement>(`[data-cell="${destination}"]`)
@@ -77,7 +79,9 @@ export function WordSearchAnswer({
   }
 
   function send() {
-    if (busy || path.length < 2) return;
+    if (busy || path.length < 2) {
+      return;
+    }
     onAnswer(path.join(','));
     setPath([]);
   }

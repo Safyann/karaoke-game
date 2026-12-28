@@ -29,8 +29,9 @@ export function createRoomRoutes(
   ) {
     return (request: Request, response: Response) => {
       const room = roomState.current();
-      if (!room || room.code !== request.params[0])
+      if (!room || room.code !== request.params[0]) {
         return roomNotFound(response);
+      }
       return controller(request, response, room);
     };
   }
@@ -46,8 +47,9 @@ export function createRoomRoutes(
   routes.get(
     /^\/api\/rooms\/(\d{6})\/qr$/,
     withRoom((request, response, room) => {
-      if (!isHost(request))
+      if (!isHost(request)) {
         return json(response, 404, { error: 'Страница не найдена.' });
+      }
       return getQr(request, response, room);
     }),
   );

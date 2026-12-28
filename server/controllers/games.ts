@@ -40,15 +40,17 @@ export async function writeGame(
       await validateGame(data),
       id ? { id, revision: Number(data.revision) } : undefined,
     );
-    if (!game)
+    if (!game) {
       return json(response, 409, {
         error: 'Игра уже изменилась в другой вкладке. Откройте её заново.',
       });
+    }
     roomState.refreshTheme(game);
     return json(response, id ? 200 : 201, game);
   } catch (error) {
-    if (error instanceof GameValidationError)
+    if (error instanceof GameValidationError) {
       return json(response, 400, { error: error.message });
+    }
     throw error;
   }
 }

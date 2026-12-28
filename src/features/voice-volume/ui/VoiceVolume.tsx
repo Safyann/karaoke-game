@@ -1,34 +1,9 @@
 import { useEffect, useState } from 'react';
-import { volumeZoneAt } from '../../../../shared/game/voice-volume';
 import { Button } from '../../../shared/ui';
 import { useMicVolume } from '../model/useMicVolume';
 import styles from './VoiceVolume.module.css';
-
-interface VolumeClock {
-  deadline?: number;
-  durationMs: number;
-}
-
-function useVolumeZone({ deadline, durationMs }: VolumeClock) {
-  const [now, setNow] = useState(Date.now);
-  useEffect(() => {
-    if (deadline === undefined) return;
-    const timer = window.setInterval(() => setNow(Date.now()), 100);
-    return () => clearInterval(timer);
-  }, [deadline]);
-  return volumeZoneAt(
-    deadline === undefined ? 0 : durationMs - (deadline - now),
-  );
-}
-
-export function VoiceVolumeTarget(clock: VolumeClock) {
-  const zone = useVolumeZone(clock);
-  return (
-    <p className={styles.target}>
-      Цель: <strong>{zone.label}</strong>
-    </p>
-  );
-}
+import { useVolumeZone } from '../model/useVolumeZone';
+import type { VolumeClock } from '../model/useVolumeZone';
 
 interface VoiceVolumeProps extends VolumeClock {
   roundId: string;
@@ -61,20 +36,28 @@ export function VoiceVolume({
     typeof window.AudioContext === 'function';
 
   useEffect(() => {
-    if (phase !== 'ready' || !playing) return;
+    if (phase !== 'ready' || !playing) {
+      return;
+    }
     let mounted = true;
     let sending = false;
     function sample() {
       const result = reading.current;
-      if (sending || performance.now() - result.at >= 500) return;
+      if (sending || performance.now() - result.at >= 500) {
+        return;
+      }
       sending = true;
       void onSample(roundId, question, result.level)
         .then(
           () => {
-            if (mounted) setDeliveryError(false);
+            if (mounted) {
+              setDeliveryError(false);
+            }
           },
           () => {
-            if (mounted) setDeliveryError(true);
+            if (mounted) {
+              setDeliveryError(true);
+            }
           },
         )
         .finally(() => {
@@ -102,9 +85,13 @@ export function VoiceVolume({
   const inZone = level >= zone.min && level <= zone.max;
   let message: string = instructions[phase];
   if (phase === 'ready' && playing) {
-    if (inZone) message = 'В зоне. Продолжай петь!';
-    else if (level < zone.min) message = 'Пой чуть громче.';
-    else message = 'Пой тише.';
+    if (inZone) {
+      message = 'В зоне. Продолжай петь!';
+    } else if (level < zone.min) {
+      message = 'Пой чуть громче.';
+    } else {
+      message = 'Пой тише.';
+    }
   }
 
   return (

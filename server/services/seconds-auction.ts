@@ -15,7 +15,9 @@ export function createSecondsAuction(
   const labels = new Map<Entrant, string>();
   for (const [id, player] of players) {
     const entrant = teamCount ? player.team : id;
-    if (entrant === undefined) continue;
+    if (entrant === undefined) {
+      continue;
+    }
     members.set(id, entrant);
     labels.set(
       entrant,
@@ -40,7 +42,9 @@ export function createSecondsAuction(
     },
     get current() {
       const current = queue?.[attempt];
-      if (!current) return undefined;
+      if (!current) {
+        return undefined;
+      }
       return {
         attempt,
         seconds: current.seconds,
@@ -61,10 +65,16 @@ export function createSecondsAuction(
     submitBid(playerId: string, value: number) {
       const entrant = members.get(playerId);
       const seconds = auctionBidOptions.find((option) => option === value);
-      if (entrant === undefined || seconds === undefined) return false;
+      if (entrant === undefined || seconds === undefined) {
+        return false;
+      }
       const previous = bids.get(entrant);
-      if (previous) return previous.seconds === seconds;
-      if (queue) return false;
+      if (previous) {
+        return previous.seconds === seconds;
+      }
+      if (queue) {
+        return false;
+      }
       bids.set(entrant, { entrant, seconds });
       return true;
     },
@@ -80,7 +90,9 @@ export function createSecondsAuction(
     },
     declareWinner() {
       const current = queue?.[attempt];
-      if (current) winner = labels.get(current.entrant);
+      if (current) {
+        winner = labels.get(current.entrant);
+      }
     },
   };
 }

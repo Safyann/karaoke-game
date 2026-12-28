@@ -25,8 +25,12 @@ export const handleError: ErrorRequestHandler = (
   response,
   next,
 ) => {
-  if (response.destroyed) return;
-  if (response.headersSent) return next(error);
+  if (response.destroyed) {
+    return;
+  }
+  if (response.headersSent) {
+    return next(error);
+  }
   if (error instanceof URIError) {
     return json(response, 400, { error: 'Некорректный адрес запроса.' });
   }

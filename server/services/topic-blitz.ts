@@ -28,11 +28,14 @@ export function createTopicBlitz(players: ReadonlyMap<string, Player>) {
         !key ||
         title.length > maxSongTitleLength ||
         /[\p{Cc}\p{Zl}\p{Zp}]/u.test(title)
-      )
+      ) {
         return false;
+      }
       const scope = player.team ?? playerId;
       const entries = seen.get(scope) ?? new Set();
-      if (entries.has(key)) return false;
+      if (entries.has(key)) {
+        return false;
+      }
       entries.add(key);
       seen.set(scope, entries);
       responses.push({
@@ -48,7 +51,9 @@ export function createTopicBlitz(players: ReadonlyMap<string, Player>) {
     },
     review(id: number, accepted: boolean) {
       const entry = Number.isInteger(id) ? responses[id - 1] : undefined;
-      if (!entry || entry.status !== 'pending') return undefined;
+      if (!entry || entry.status !== 'pending') {
+        return undefined;
+      }
       entry.status = accepted ? 'accepted' : 'rejected';
       pending -= 1;
       return entry.playerId;

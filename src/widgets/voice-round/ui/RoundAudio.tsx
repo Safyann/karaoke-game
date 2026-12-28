@@ -43,8 +43,9 @@ export function RoundAudio({
 
   useEffect(() => {
     const element = audio.current;
-    if (!element || !silenceInMiddle || !playing || endSeconds === undefined)
+    if (!element || !silenceInMiddle || !playing || endSeconds === undefined) {
       return;
+    }
     const duration = endSeconds - startSeconds;
     let frame = 0;
     const followAudio = () => {
@@ -59,7 +60,9 @@ export function RoundAudio({
 
   async function play() {
     const element = audio.current;
-    if (!element || starting) return;
+    if (!element || starting) {
+      return;
+    }
     setStarting(true);
     setError('');
     try {
@@ -71,23 +74,34 @@ export function RoundAudio({
         return;
       }
       element.currentTime = startSeconds;
-      if (silenceInMiddle) element.muted = false;
+      if (silenceInMiddle) {
+        element.muted = false;
+      }
       clipFinished.current = false;
       await element.play();
-      if (audio.current !== element) return;
+      if (audio.current !== element) {
+        return;
+      }
       setPlaying(!element.ended);
-      if (ready) onPlayback?.();
+      if (ready) {
+        onPlayback?.();
+      }
     } catch {
-      if (audio.current === element)
+      if (audio.current === element) {
         setError('Не удалось воспроизвести запись. Попробуйте ещё раз.');
+      }
     } finally {
-      if (audio.current === element) setStarting(false);
+      if (audio.current === element) {
+        setStarting(false);
+      }
     }
   }
 
   function finishClip() {
     setPlaying(false);
-    if (clipFinished.current) return;
+    if (clipFinished.current) {
+      return;
+    }
     clipFinished.current = true;
     onClipEnd?.();
   }
@@ -101,7 +115,9 @@ export function RoundAudio({
           preload="metadata"
           onTimeUpdate={(event) => {
             const element = event.currentTarget;
-            if (endSeconds === undefined) return;
+            if (endSeconds === undefined) {
+              return;
+            }
             if (silenceInMiddle) {
               element.muted =
                 singFreezeStage(
@@ -109,7 +125,9 @@ export function RoundAudio({
                   endSeconds - startSeconds,
                 ) === 'silent';
             }
-            if (element.currentTime < endSeconds) return;
+            if (element.currentTime < endSeconds) {
+              return;
+            }
             element.pause();
             finishClip();
           }}

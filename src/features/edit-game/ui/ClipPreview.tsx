@@ -52,7 +52,9 @@ export function ClipPreview({
 
   function enforceLimit(player: HTMLAudioElement) {
     const end = stopAt.current;
-    if (end === undefined || player.currentTime < end) return;
+    if (end === undefined || player.currentTime < end) {
+      return;
+    }
     player.pause();
     player.currentTime = end;
     finish();
@@ -67,7 +69,9 @@ export function ClipPreview({
 
   async function play() {
     const player = audio.current;
-    if (!player || !validBounds || stopAt.current !== undefined) return;
+    if (!player || !validBounds || stopAt.current !== undefined) {
+      return;
+    }
     setError('');
     if (
       Number.isFinite(player.duration) &&
@@ -85,7 +89,9 @@ export function ClipPreview({
         watchLimit(player);
       }
     } catch {
-      if (audio.current !== player || stopAt.current !== endSeconds) return;
+      if (audio.current !== player || stopAt.current !== endSeconds) {
+        return;
+      }
       finish();
       setError('Не удалось воспроизвести отрывок.');
     }

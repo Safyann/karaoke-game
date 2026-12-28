@@ -26,7 +26,9 @@ export function createMusicBingo(
   for (const [id, player] of players) {
     const entrant = player.team ?? id;
     members.set(id, entrant);
-    if (cards.has(entrant)) continue;
+    if (cards.has(entrant)) {
+      continue;
+    }
     const card = songs.map((_, index) => index);
     do {
       shuffle(card);
@@ -65,15 +67,22 @@ export function createMusicBingo(
 
     mark(playerId: string, cell: number, marking: boolean) {
       const entrant = members.get(playerId);
-      if (entrant === undefined || !Number.isInteger(cell)) return false;
-      const card = cards.get(entrant);
-      if (!card || card.songs[cell] === undefined || card.marked.has(cell))
+      if (entrant === undefined || !Number.isInteger(cell)) {
         return false;
-      if (!marking || attempts.has(entrant)) return false;
+      }
+      const card = cards.get(entrant);
+      if (!card || card.songs[cell] === undefined || card.marked.has(cell)) {
+        return false;
+      }
+      if (!marking || attempts.has(entrant)) {
+        return false;
+      }
 
       const correct = card.songs[cell] === songOrder[draw];
       attempts.set(entrant, correct);
-      if (!correct) return true;
+      if (!correct) {
+        return true;
+      }
       card.marked.add(cell);
       const line = completedBingoLine(card.marked);
       if (line) {

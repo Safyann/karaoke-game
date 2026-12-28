@@ -9,11 +9,16 @@ interface MicSession {
 }
 
 function release(session: MicSession | null) {
-  if (!session) return;
-  if (session.frame !== undefined) cancelAnimationFrame(session.frame);
+  if (!session) {
+    return;
+  }
+  if (session.frame !== undefined) {
+    cancelAnimationFrame(session.frame);
+  }
   session.stream?.getTracks().forEach((track) => track.stop());
-  if (session.context.state !== 'closed')
+  if (session.context.state !== 'closed') {
     void session.context.close().catch(() => undefined);
+  }
 }
 
 function percentile(samples: number[], fraction: number, fallback: number) {
@@ -46,7 +51,9 @@ export function useMicVolume() {
   }
 
   async function start() {
-    if (current.current) return;
+    if (current.current) {
+      return;
+    }
     setError('');
     setPhase('requesting');
     let session: MicSession | undefined;
@@ -68,14 +75,19 @@ export function useMicVolume() {
       }
       session.stream = stream;
       await resumed;
-      if (current.current !== session) return;
-      if (context.state !== 'running')
+      if (current.current !== session) {
+        return;
+      }
+      if (context.state !== 'running') {
         throw new Error('Audio context unavailable');
+      }
       const active = session;
       stream.getAudioTracks()[0]?.addEventListener(
         'ended',
         () => {
-          if (current.current !== active) return;
+          if (current.current !== active) {
+            return;
+          }
           stop();
           setError('Микрофон отключился. Включи его заново.');
         },
@@ -97,22 +109,29 @@ export function useMicVolume() {
       setPhase(stage);
 
       function measure(time: number) {
-        if (current.current !== active) return;
+        if (current.current !== active) {
+          return;
+        }
         if (time - updated >= 65) {
           updated = time;
           analyser.getFloatTimeDomainData(samples);
           let power = 0;
-          for (const sample of samples) power += sample * sample;
+          for (const sample of samples) {
+            power += sample * sample;
+          }
           const decibels =
             10 * Math.log10(Math.max(power / samples.length, 1e-8));
           const elapsed = time - calibrationStarted;
-          if (elapsed < 1000) ambient.push(decibels);
-          else if (elapsed < 3000) {
+          if (elapsed < 1000) {
+            ambient.push(decibels);
+          } else if (elapsed < 3000) {
             if (stage === 'ambient') {
               stage = 'singing';
               setPhase(stage);
             }
-            if (elapsed >= 1300) voice.push(decibels);
+            if (elapsed >= 1300) {
+              voice.push(decibels);
+            }
           } else if (stage !== 'ready') {
             minimum = percentile(ambient, 0.75, -55);
             normal = percentile(voice, 0.7, -25);
@@ -144,7 +163,9 @@ export function useMicVolume() {
       }
       active.frame = requestAnimationFrame(measure);
     } catch (failure) {
-      if (session && current.current !== session) return;
+      if (session && current.current !== session) {
+        return;
+      }
       stop();
       setError(
         failure instanceof DOMException && failure.name === 'NotAllowedError'

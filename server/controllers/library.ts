@@ -30,8 +30,9 @@ export function libraryResponse(controller: RequestHandler): RequestHandler {
     try {
       await controller(request, response, next);
     } catch (error) {
-      if (error instanceof LibraryError)
+      if (error instanceof LibraryError) {
         return json(response, error.status, { error: error.message });
+      }
       throw error;
     }
   };

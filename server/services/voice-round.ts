@@ -248,7 +248,9 @@ export function createVoiceRound(
 
   function lineVoteTotals() {
     const counts = (lineBallot ?? []).map(() => 0);
-    for (const index of lineVotes.values()) counts[index] += 1;
+    for (const index of lineVotes.values()) {
+      counts[index] += 1;
+    }
     return { counts, best: Math.max(0, ...counts) };
   }
 
@@ -277,12 +279,17 @@ export function createVoiceRound(
     } = questions[questionIndex];
     if (kind === 'creative-line') {
       const { counts, best } = lineVoteTotals();
-      if (best > 0)
+      if (best > 0) {
         lineBallot?.forEach(({ authorId }, index) => {
-          if (counts[index] !== best) return;
+          if (counts[index] !== best) {
+            return;
+          }
           const winner = players.get(authorId);
-          if (winner) winner.score += 1;
+          if (winner) {
+            winner.score += 1;
+          }
         });
+      }
       return;
     }
     if (wager) {
@@ -292,7 +299,9 @@ export function createVoiceRound(
     if (hall) {
       for (const id of hall.scorers()) {
         const player = players.get(id);
-        if (player) player.score += 1;
+        if (player) {
+          player.score += 1;
+        }
       }
       return;
     }
@@ -300,7 +309,9 @@ export function createVoiceRound(
       const [id] = performanceSingers ?? [];
       const singer = id ? players.get(id) : undefined;
       const { positive, negative } = emotionVoteTotals();
-      if (singer && positive > negative) singer.score += 1;
+      if (singer && positive > negative) {
+        singer.score += 1;
+      }
       return;
     }
     if (
@@ -308,24 +319,31 @@ export function createVoiceRound(
       kind === 'seconds-auction' ||
       kind === 'music-bingo' ||
       kind === 'topic-blitz'
-    )
+    ) {
       return;
+    }
     if (kind === 'voice-volume') {
       const duration = deadline - startedAt;
       if (teamCount) {
         const [captain] = participants;
-        if (!captain) return;
+        if (!captain) {
+          return;
+        }
         const total = [...participants].reduce(
           (sum, id) => sum + volume.heldMs(id),
           0,
         );
         volumeTeamPoints = volumePoints(total / participants.size, duration);
         const player = players.get(captain);
-        if (player) player.score += volumeTeamPoints;
+        if (player) {
+          player.score += volumeTeamPoints;
+        }
       } else {
         for (const id of participants) {
           const player = players.get(id);
-          if (player) player.score += volumePoints(volume.heldMs(id), duration);
+          if (player) {
+            player.score += volumePoints(volume.heldMs(id), duration);
+          }
         }
       }
       return;
@@ -367,7 +385,9 @@ export function createVoiceRound(
         submission.points = matches ? submission.award : 0;
       }
       const player = players.get(playerId);
-      if (player) player.score += submission.points;
+      if (player) {
+        player.score += submission.points;
+      }
     }
   }
 
@@ -407,7 +427,9 @@ export function createVoiceRound(
   }
 
   function refreshDeadline(time = now()) {
-    if (phase !== 'answering' || time < deadline) return;
+    if (phase !== 'answering' || time < deadline) {
+      return;
+    }
     if (wager?.stage === 'bet') {
       closeWagers();
       return;
@@ -421,14 +443,19 @@ export function createVoiceRound(
       return;
     }
     if (auction) {
-      if (auction.isBidding) auction.closeBids();
-      else auction.nextAttempt();
+      if (auction.isBidding) {
+        auction.closeBids();
+      } else {
+        auction.nextAttempt();
+      }
       prepareAuctionClip();
       return;
     }
-    if (questions[questionIndex].kind === 'creative-line' && !lineBallot)
+    if (questions[questionIndex].kind === 'creative-line' && !lineBallot) {
       openLineVoting(time);
-    else reveal();
+    } else {
+      reveal();
+    }
   }
 
   function questionHints(time: number) {
@@ -436,8 +463,12 @@ export function createVoiceRound(
     const elapsed = time - startedAt;
     const duration = deadline - startedAt;
     if (kind === 'three-clues') {
-      if (elapsed * 3 >= duration * 2) return { hint, finalHint };
-      if (elapsed * 3 >= duration) return { hint };
+      if (elapsed * 3 >= duration * 2) {
+        return { hint, finalHint };
+      }
+      if (elapsed * 3 >= duration) {
+        return { hint };
+      }
     } else if (supportsTimedHint(kind) && elapsed * 2 >= duration) {
       return { hint };
     }
@@ -457,10 +488,14 @@ export function createVoiceRound(
       ([, player]) => !team || player.team === team,
     );
     participants = new Set(answeringPlayers.map(([id]) => id));
-    if (usesPerformanceScore(kind)) participants.clear();
+    if (usesPerformanceScore(kind)) {
+      participants.clear();
+    }
     if (kind === 'sing-emotion') {
       participants = new Set(players.keys());
-      for (const id of performanceSingers ?? []) participants.delete(id);
+      for (const id of performanceSingers ?? []) {
+        participants.delete(id);
+      }
     }
     if (usesLivePerformer(kind)) {
       const otherTeam = [...players].filter(([id]) => !participants.has(id));
@@ -488,23 +523,26 @@ export function createVoiceRound(
     id,
     advance(expectedPhase: 'waiting' | 'revealed', expectedQuestion: number) {
       refreshDeadline();
-      if (phase !== expectedPhase || questionIndex + 1 !== expectedQuestion)
+      if (phase !== expectedPhase || questionIndex + 1 !== expectedQuestion) {
         return false;
+      }
       if (
         players.size === 0 ||
         (blitz?.pending ?? 0) > 0 ||
         (usesPerformanceScore(questions[questionIndex]?.kind) &&
           performanceSingers &&
           performanceAwarded === undefined)
-      )
+      ) {
         return false;
+      }
       if (
         (usesLivePerformer(questions[questionIndex + 1]?.kind) ||
           questions[questionIndex + 1]?.kind === 'sing-emotion' ||
           questions[questionIndex + 1]?.kind === 'creative-line') &&
         players.size < 2
-      )
+      ) {
         return false;
+      }
       if (questionIndex === questions.length - 1) {
         phase = 'finished';
         return true;
@@ -514,20 +552,25 @@ export function createVoiceRound(
         next.kind === 'hall-answer' &&
         !next.hallVoteCounts &&
         players.size < 2
-      )
+      ) {
         return false;
+      }
       const nextAuction =
         next.kind === 'seconds-auction'
           ? createSecondsAuction(players, teamCount)
           : undefined;
-      if (nextAuction && nextAuction.entrantCount < 2) return false;
+      if (nextAuction && nextAuction.entrantCount < 2) {
+        return false;
+      }
       if (usesStagedPerformance(next.kind)) {
         const team = turns[starts.indexOf(questionIndex + 1)];
         const candidates = [...players].filter(
           ([, player]) => !team || player.team === team,
         );
         const singerCount = next.kind === 'karaoke-relay' ? 2 : 1;
-        if (candidates.length < singerCount) return false;
+        if (candidates.length < singerCount) {
+          return false;
+        }
         const first = (performanceStarts.get(team) ?? 0) % candidates.length;
         performanceSingers = Array.from(
           { length: singerCount },
@@ -616,11 +659,16 @@ export function createVoiceRound(
         questionIndex < 0 ||
         question !== questionIndex + 1 ||
         !isAudioQuestion(questions[questionIndex].kind)
-      )
+      ) {
         return false;
+      }
       if (wager) {
-        if (wager.stage === 'guess') return true;
-        if (phase !== 'audio-ready' || wager.stage !== 'clip') return false;
+        if (wager.stage === 'guess') {
+          return true;
+        }
+        if (phase !== 'audio-ready' || wager.stage !== 'clip') {
+          return false;
+        }
         wager.openGuessing();
         startedAt = now();
         deadline = startedAt + durationSeconds * 1000;
@@ -628,32 +676,52 @@ export function createVoiceRound(
         return true;
       }
       if (bingo) {
-        if (step !== bingo.draw || bingo.clipIndex === undefined) return false;
-        if (phase === 'answering') return true;
-        if (phase !== 'audio-ready') return false;
+        if (step !== bingo.draw || bingo.clipIndex === undefined) {
+          return false;
+        }
+        if (phase === 'answering') {
+          return true;
+        }
+        if (phase !== 'audio-ready') {
+          return false;
+        }
         startedAt = now();
         deadline = startedAt + durationSeconds * 1000;
         phase = 'answering';
         return true;
       }
       if (auction) {
-        if (!auction.current || step !== auction.current.attempt) return false;
-        if (phase === 'answering') return true;
-        if (phase !== 'audio-ready') return false;
+        if (!auction.current || step !== auction.current.attempt) {
+          return false;
+        }
+        if (phase === 'answering') {
+          return true;
+        }
+        if (phase !== 'audio-ready') {
+          return false;
+        }
         startedAt = now();
         deadline = startedAt + durationSeconds * 1000;
         phase = 'answering';
         return true;
       }
       if (questions[questionIndex].kind === 'intro-song') {
-        if (step === undefined || !introStages[step]) return false;
+        if (step === undefined || !introStages[step]) {
+          return false;
+        }
         if (phase === 'answering') {
-          if (step === introStep) return true;
-          if (step !== introStep + 1) return false;
+          if (step === introStep) {
+            return true;
+          }
+          if (step !== introStep + 1) {
+            return false;
+          }
           introStep = step;
           return true;
         }
-        if (step !== 0) return false;
+        if (step !== 0) {
+          return false;
+        }
       }
       const activeQuestion = questions[questionIndex];
       if (usesClipSequence(activeQuestion.kind)) {
@@ -663,18 +731,29 @@ export function createVoiceRound(
           !Number.isInteger(step) ||
           step < 0 ||
           step >= clipCount
-        )
+        ) {
           return false;
-        if (phase !== 'audio-ready') return phase === 'answering';
-        if (step < clipIndex) return true;
-        if (step > clipIndex) return false;
+        }
+        if (phase !== 'audio-ready') {
+          return phase === 'answering';
+        }
+        if (step < clipIndex) {
+          return true;
+        }
+        if (step > clipIndex) {
+          return false;
+        }
         if (step < clipCount - 1) {
           clipIndex += 1;
           return true;
         }
       }
-      if (phase === 'answering') return true;
-      if (phase !== 'audio-ready') return false;
+      if (phase === 'answering') {
+        return true;
+      }
+      if (phase !== 'audio-ready') {
+        return false;
+      }
       openAnswers();
       return true;
     },
@@ -685,9 +764,12 @@ export function createVoiceRound(
         question !== questionIndex + 1 ||
         (auction && step !== auction.current?.attempt) ||
         (bingo && step !== bingo.draw)
-      )
+      ) {
         return false;
-      if (performanceSingers) performanceAwarded = false;
+      }
+      if (performanceSingers) {
+        performanceAwarded = false;
+      }
       reveal();
       return true;
     },
@@ -699,9 +781,12 @@ export function createVoiceRound(
         wager.stage !== 'bet' ||
         question !== questionIndex + 1 ||
         !wager.bet(playerId, stake)
-      )
+      ) {
         return false;
-      if (wager.complete) closeWagers();
+      }
+      if (wager.complete) {
+        closeWagers();
+      }
       return true;
     },
 
@@ -718,20 +803,28 @@ export function createVoiceRound(
         phase !== 'answering' ||
         question !== questionIndex + 1 ||
         !hall.choose(playerId, stage, option)
-      )
+      ) {
         return false;
-      if (hall.complete) advanceHallPhase(time);
+      }
+      if (hall.complete) {
+        advanceHallPhase(time);
+      }
       return true;
     },
 
     reviewBlitz(question: number, responseId: number, accepted: boolean) {
       refreshDeadline();
-      if (!blitz || phase !== 'revealed' || question !== questionIndex + 1)
+      if (!blitz || phase !== 'revealed' || question !== questionIndex + 1) {
         return false;
+      }
       const playerId = blitz.review(responseId, accepted);
-      if (!playerId) return false;
+      if (!playerId) {
+        return false;
+      }
       const player = players.get(playerId);
-      if (accepted && player) player.score += 1;
+      if (accepted && player) {
+        player.score += 1;
+      }
       return true;
     },
 
@@ -743,13 +836,16 @@ export function createVoiceRound(
         !performanceSingers ||
         !usesPerformanceScore(questions[questionIndex].kind) ||
         performanceAwarded !== undefined
-      )
+      ) {
         return false;
+      }
       performanceAwarded = awarded;
       if (awarded) {
         for (const id of performanceSingers) {
           const player = players.get(id);
-          if (player) player.score += 1;
+          if (player) {
+            player.score += 1;
+          }
         }
       }
       return true;
@@ -763,8 +859,9 @@ export function createVoiceRound(
         question !== questionIndex + 1 ||
         questions[questionIndex].kind !== 'voice-volume' ||
         !participants.has(playerId)
-      )
+      ) {
         return false;
+      }
       return volume.sample(
         playerId,
         level,
@@ -782,8 +879,9 @@ export function createVoiceRound(
         question !== questionIndex + 1 ||
         draw !== bingo.draw ||
         !bingo.mark(playerId, cell, phase === 'answering')
-      )
+      ) {
         return false;
+      }
       if (bingo.hasWinner) {
         player.score += 1;
         reveal();
@@ -795,14 +893,19 @@ export function createVoiceRound(
 
     bidForSeconds(playerId: string, question: number, seconds: number) {
       refreshDeadline();
-      if (!auction || question !== questionIndex + 1) return false;
-      if (auction.ownBid(playerId) === seconds) return true;
+      if (!auction || question !== questionIndex + 1) {
+        return false;
+      }
+      if (auction.ownBid(playerId) === seconds) {
+        return true;
+      }
       if (
         phase !== 'answering' ||
         !auction.isBidding ||
         !auction.submitBid(playerId, seconds)
-      )
+      ) {
         return false;
+      }
       if (auction.bidCount === auction.entrantCount) {
         auction.closeBids();
         prepareAuctionClip();
@@ -818,12 +921,19 @@ export function createVoiceRound(
         !Number.isInteger(index) ||
         !lineBallot?.[index] ||
         lineBallot[index].authorId === playerId
-      )
+      ) {
         return false;
-      if (lineVotes.has(playerId)) return lineVotes.get(playerId) === index;
-      if (phase !== 'answering') return false;
+      }
+      if (lineVotes.has(playerId)) {
+        return lineVotes.get(playerId) === index;
+      }
+      if (phase !== 'answering') {
+        return false;
+      }
       lineVotes.set(playerId, index);
-      if (lineVotes.size === participants.size) reveal();
+      if (lineVotes.size === participants.size) {
+        reveal();
+      }
       return true;
     },
 
@@ -847,8 +957,9 @@ export function createVoiceRound(
           current.attempt !== auctionAttempt ||
           !auction.canGuess(playerId) ||
           !text.trim()
-        )
+        ) {
           return false;
+        }
         const { answer, alternatives = [] } = questions[questionIndex];
         if (
           [answer, ...alternatives].some(
@@ -870,61 +981,90 @@ export function createVoiceRound(
           wager.stage !== 'guess' ||
           question !== questionIndex + 1 ||
           !text.trim()
-        )
+        ) {
           return false;
+        }
         const { answer, alternatives = [] } = questions[questionIndex];
         const correct = [answer, ...alternatives].some(
           (title) => normalize(title) === normalize(text),
         );
-        if (!wager.guess(playerId, correct)) return false;
-        if (wager.complete) reveal();
+        if (!wager.guess(playerId, correct)) {
+          return false;
+        }
+        if (wager.complete) {
+          reveal();
+        }
         return true;
       }
-      if (hall) return false;
-      if (blitz)
+      if (hall) {
+        return false;
+      }
+      if (blitz) {
         return (
           phase === 'answering' &&
           question === questionIndex + 1 &&
           blitz.submit(playerId, text)
         );
-      if (question !== questionIndex + 1 || !participants.has(playerId))
+      }
+      if (question !== questionIndex + 1 || !participants.has(playerId)) {
         return false;
-      if (answers.has(playerId)) return true;
-      if (phase !== 'answering') return false;
-      if (questions[questionIndex].kind === 'voice-volume') return false;
+      }
+      if (answers.has(playerId)) {
+        return true;
+      }
+      if (phase !== 'answering') {
+        return false;
+      }
+      if (questions[questionIndex].kind === 'voice-volume') {
+        return false;
+      }
       if (questions[questionIndex].kind === 'creative-line') {
         if (
           lineBallot ||
           !text.trim() ||
           text.length > maxCreativeLineLength ||
           /[\p{Cc}\p{Zl}\p{Zp}]/u.test(text)
-        )
+        ) {
           return false;
+        }
         answers.set(playerId, { text: text.trim(), award: 0 });
-        if (answers.size === participants.size) openLineVoting(time);
+        if (answers.size === participants.size) {
+          openLineVoting(time);
+        }
         return true;
       }
       if (questions[questionIndex].kind === 'sing-emotion') {
-        if (!emotionVotes.some((vote) => vote === text)) return false;
+        if (!emotionVotes.some((vote) => vote === text)) {
+          return false;
+        }
         answers.set(playerId, { text, award: 0 });
-        if (answers.size === participants.size) reveal();
+        if (answers.size === participants.size) {
+          reveal();
+        }
         return true;
       }
-      if (teamCount && answers.size) return false;
+      if (teamCount && answers.size) {
+        return false;
+      }
       if (
         questions[questionIndex].kind === 'word-substitution' &&
         !wordAt(questions[questionIndex].line, selectedWord)
-      )
+      ) {
         return false;
+      }
       const kind = questions[questionIndex].kind;
       if (wordSearch) {
         const match = findWordSearchMatch(wordSearch, text);
         const player = players.get(playerId);
-        if (!match || !player) return false;
+        if (!match || !player) {
+          return false;
+        }
         const team = turns[currentRoundNumber() - 1];
         const scope = team ?? playerId;
         const found = foundWords.get(scope) ?? [];
-        if (found.some(({ title }) => title === match.title)) return true;
+        if (found.some(({ title }) => title === match.title)) {
+          return true;
+        }
         found.push(match);
         foundWords.set(scope, found);
         player.score += 1;
@@ -935,11 +1075,14 @@ export function createVoiceRound(
             [...participants].every(
               (id) => foundWords.get(id)?.length === total,
             ))
-        )
+        ) {
           reveal();
+        }
         return true;
       }
-      if (usesAnswerChoices(kind) && !choices.includes(text)) return false;
+      if (usesAnswerChoices(kind) && !choices.includes(text)) {
+        return false;
+      }
       if (kind === 'artist-match') {
         const selected = text.split(',');
         if (
@@ -949,8 +1092,9 @@ export function createVoiceRound(
             (index) =>
               !matchArtists.some((_, position) => String(position) === index),
           )
-        )
+        ) {
           return false;
+        }
       }
       if (kind === 'song-pair') {
         const titles = text.split('\n');
@@ -958,30 +1102,36 @@ export function createVoiceRound(
           titles.length > 2 ||
           !titles.some((title) => wordSearchTitle(title)) ||
           titles.some((title) => title.trim().length > maxSongTitleLength)
-        )
+        ) {
           return false;
+        }
       }
       if (usesOrderedAnswer(kind)) {
         const orderedLines = text.split('\n');
         if (
           orderedLines.length !== choices.length ||
           !choices.every((line) => orderedLines.includes(line))
-        )
+        ) {
           return false;
+        }
       }
       const { hint, finalHint } = questionHints(time);
       let award = 1;
-      if (kind === 'intro-song') award = introStages[introStep].points;
-      else if (kind === 'three-clues')
+      if (kind === 'intro-song') {
+        award = introStages[introStep].points;
+      } else if (kind === 'three-clues') {
         award = 3 - Number(Boolean(hint)) - Number(Boolean(finalHint));
-      else if (supportsTimedHint(kind) && !hint) award = 2;
+      } else if (supportsTimedHint(kind) && !hint) {
+        award = 2;
+      }
       answers.set(playerId, { text, award, selectedWord });
       if (
         (teamCount || answers.size === participants.size) &&
         (answersAfterClip(kind) ||
           questions[questionIndex].audioEndSeconds === undefined)
-      )
+      ) {
         reveal();
+      }
       return true;
     },
 
@@ -1077,9 +1227,12 @@ export function createVoiceRound(
       let auctionView: SecondsAuctionView | undefined;
       if (auction) {
         let stage: SecondsAuctionView['stage'] = 'result';
-        if (phase === 'audio-ready') stage = 'clip';
-        if (phase === 'answering')
+        if (phase === 'audio-ready') {
+          stage = 'clip';
+        }
+        if (phase === 'answering') {
           stage = auction.isBidding ? 'bidding' : 'guess';
+        }
         auctionView = {
           stage,
           bidCount: auction.bidCount,
@@ -1095,8 +1248,9 @@ export function createVoiceRound(
       }
       const bingoView = bingo?.view(playerId, phase === 'answering');
       const blitzView = blitz?.view(playerId, phase === 'revealed');
-      if (blitzView && phase === 'revealed' && !playerId)
+      if (blitzView && phase === 'revealed' && !playerId) {
         blitzView.examples = activeQuestion.blitzExamples;
+      }
       const wagerView = wager?.view(playerId);
       const state = {
         ...(wagerView && { wager: wagerView }),
@@ -1136,10 +1290,12 @@ export function createVoiceRound(
           clipIndex: bingo?.clipIndex ?? clipIndex,
         }),
       };
-      if (phase === 'waiting' || phase === 'finished')
+      if (phase === 'waiting' || phase === 'finished') {
         return { ...state, phase };
-      if (phase === 'audio-ready')
+      }
+      if (phase === 'audio-ready') {
         return { ...state, phase, line: activeQuestion.line };
+      }
       const performer = performerId ? players.get(performerId) : undefined;
       const isPerformer = performerId !== undefined && playerId === performerId;
       const totalWords = wordSearch?.words.size ?? 0;
@@ -1205,7 +1361,7 @@ export function createVoiceRound(
         ...(isPerformer && { isPerformer: true as const }),
         ...(isVolume && playerId && { volumeHeldMs: volume.heldMs(playerId) }),
       };
-      if (phase === 'answering')
+      if (phase === 'answering') {
         return {
           ...progress,
           phase,
@@ -1223,6 +1379,7 @@ export function createVoiceRound(
             },
           }),
         };
+      }
       const timeline = activeQuestion.timeline;
       return {
         ...progress,
