@@ -8,14 +8,25 @@ import {
   winterWords,
 } from './new-year-rounds.ts';
 import type { QuestionKind } from '../../shared/game/question-kind.ts';
+import {
+  usesSongRecording,
+  usesClipSequence,
+  usesLivePerformer,
+  usesStagedPerformance,
+} from '../../shared/game/question-kind.ts';
+import type { SongClip } from '../../shared/game/song-clip.ts';
+import type { ArtistPair } from '../../shared/game/artist-match.ts';
+import type { TimelineSource } from '../../shared/game/song-timeline.ts';
 import type { SongSection } from '../../shared/game/song-section.ts';
 export type { QuestionKind } from '../../shared/game/question-kind.ts';
+
+export const reorderLinesPrompt = 'Расставьте строки куплета по порядку.';
 
 export function isAudioQuestion(kind: QuestionKind | undefined) {
   return (
     kind === 'backing-track' ||
-    kind === 'intro-song' ||
-    kind === 'finish-chorus' ||
+    usesSongRecording(kind) ||
+    usesClipSequence(kind) ||
     kind === 'voice-volume' ||
     kind === 'sing-missing-word'
   );
@@ -26,13 +37,29 @@ export interface GameQuestion {
   line: string;
   answer: string;
   hint?: string;
+  finalHint?: string;
   alternatives?: readonly string[];
   choices?: readonly string[];
+  imageId?: string;
   songId?: string;
+  songIds?: readonly string[];
+  artistPairs?: readonly ArtistPair[];
+  songGroup?: readonly ArtistPair[];
+  bingoSongs?: readonly ArtistPair[];
+  blitzExamples?: readonly ArtistPair[];
+  hallSongs?: readonly ArtistPair[];
+  hallVoteCounts?: readonly number[];
+  explanation?: string;
   audioAssetId?: string;
   audioStartSeconds?: number;
   audioEndSeconds?: number;
   audioContinuationEndSeconds?: number;
+  clips?: readonly SongClip[];
+  songTitle?: string;
+  songArtist?: string;
+  releaseYear?: number;
+  timeline?: readonly TimelineSource[];
+  recordingArtists?: readonly [string, string];
   wrongWordIndex?: number;
   songSection?: SongSection;
 }
@@ -46,12 +73,24 @@ export interface GameTheme {
   questions: readonly [GameQuestion, ...GameQuestion[]];
 }
 
-export function roundStarts(questions: GameTheme['questions']) {
+export function roundStarts(
+  questions: GameTheme['questions'],
+  separateTeamTurns = false,
+) {
   return questions.flatMap((question, index) =>
     index === 0 ||
     question.songSection === 'verse' ||
+    question.kind === 'music-bingo' ||
+    question.kind === 'topic-blitz' ||
+    question.kind === 'hall-answer' ||
     question.kind === 'finish-chorus' ||
     question.kind === 'voice-volume' ||
+    usesStagedPerformance(question.kind) ||
+    (separateTeamTurns &&
+      (usesLivePerformer(question.kind) ||
+        question.kind === 'song-timeline' ||
+        question.kind === 'song-common' ||
+        question.kind === 'creative-line')) ||
     questions[index - 1].songSection === 'chorus' ||
     (question.kind ?? 'missing-word') !==
       (questions[index - 1].kind ?? 'missing-word')
@@ -68,17 +107,16 @@ const themes: readonly [GameTheme, ...GameTheme[]] = [
     durationSeconds: 30,
     questions: [
       {
-        line: 'На Спасской башне в полночь двенадцать раз пробили ___',
-        answer: 'куранты',
+        line: 'Пять ___',
+        answer: 'минут',
       },
       {
-        line: 'В гирляндах и шарах весь вечер стояла нарядная ___',
+        line: '___ новогодняя',
         answer: 'ёлка',
       },
       {
-        line: 'После полуночи над площадью рассыпался разноцветный ___',
-        answer: 'салют',
-        alternatives: ['фейерверк'],
+        line: '___ январская вьюга',
+        answer: 'звенит',
       },
     ],
   },
@@ -89,13 +127,13 @@ const themes: readonly [GameTheme, ...GameTheme[]] = [
     durationSeconds: 30,
     questions: [
       {
-        line: 'Три снежных кома и нос-морковка — у дома вырос ___',
-        answer: 'снеговик',
+        line: 'Новогодние ___',
+        answer: 'игрушки',
       },
-      { line: 'На горку мы взяли деревянные ___', answer: 'санки' },
+      { line: 'Кабы не было ___', answer: 'зимы' },
       {
-        line: 'На варежку села белая звёздочка — маленькая ___',
-        answer: 'снежинка',
+        line: 'Новогодняя ___',
+        answer: 'колыбельная',
       },
     ],
   },
@@ -124,6 +162,34 @@ const themes: readonly [GameTheme, ...GameTheme[]] = [
         line: '🌲 👶 🎄',
         answer: 'В лесу родилась ёлочка',
         hint: 'Детская песня о дереве, которое нарядили к празднику.',
+      },
+    ],
+  },
+  {
+    id: 'new-year-paraphrases',
+    title: 'Песня своими словами · Новый год',
+    category: 'Праздники',
+    durationSeconds: 30,
+    questions: [
+      {
+        kind: 'song-paraphrase',
+        line: 'До полуночи времени хватит разве что на чай, а ведущая уверена, что за этот срок можно успеть помириться и начать новую жизнь.',
+        answer: 'Пять минут',
+        hint: 'Название звучит как длительность короткого перерыва.',
+        alternatives: ['5 минут'],
+      },
+      {
+        kind: 'song-paraphrase',
+        line: 'Зима организовала службу доставки. Вместо курьеров у неё лошади, а посылка — пассажир, которого везут сквозь снег.',
+        answer: 'Три белых коня',
+        hint: 'Лошадей столько же, сколько зимних месяцев.',
+        alternatives: ['3 белых коня'],
+      },
+      {
+        kind: 'song-paraphrase',
+        line: 'Дерево годами живёт среди диких зверей, а потом меняет лес на карьеру главного украшения детского праздника.',
+        answer: 'В лесу родилась ёлочка',
+        hint: 'Название рассказывает, где началась жизнь дерева.',
       },
     ],
   },

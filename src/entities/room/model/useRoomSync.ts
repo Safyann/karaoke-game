@@ -45,15 +45,17 @@ export function useRoomSync<T>(
   }, [read]);
 
   async function mutate(action: () => Promise<T>) {
-    if (mutationPending.current) return;
+    if (mutationPending.current) return false;
     mutationPending.current = true;
     revision.current += 1;
     setBusy(true);
     setActionError('');
     try {
       setSnapshot(await action());
+      return true;
     } catch (error) {
       setActionError((error as Error).message);
+      return false;
     } finally {
       mutationPending.current = false;
       setBusy(false);

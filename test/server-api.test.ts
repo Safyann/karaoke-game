@@ -1,9 +1,21 @@
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
+import { mkdtemp, rm } from 'node:fs/promises';
 import { createServer } from 'node:http';
-import test from 'node:test';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import test, { after } from 'node:test';
 import type { TestContext } from 'node:test';
-import { createRequestHandler } from '../server/app.ts';
+
+const temporaryGames = await mkdtemp(join(tmpdir(), 'karaoke-test-games-'));
+process.env.KARAOKE_GAMES_DIR = temporaryGames;
+process.env.KARAOKE_GAME_IMAGES_DIR = join(temporaryGames, 'images');
+process.env.KARAOKE_LIBRARY_DIR = join(temporaryGames, 'library');
+const { createRequestHandler } = await import('../server/app.ts');
+const { saveGame, validateGame } =
+  await import('../server/models/game-library.ts');
+const { saveSong } = await import('../server/models/song-library.ts');
+after(() => rm(temporaryGames, { recursive: true, force: true }));
 
 async function openServer(context: TestContext) {
   const server = createServer(
@@ -29,10 +41,8 @@ async function openServer(context: TestContext) {
   return `http://127.0.0.1:${listeningPort()}`;
 }
 
-test('HTTP handler shares a room between host, player and QR while keeping isolated instances', async (context) => {
-  const origin = await openServer(context);
-  const isolated = await openServer(context);
-  const post = (path: string, data: object, playerId?: string) =>
+function postAt(origin: string) {
+  return (path: string, data: object, playerId?: string) =>
     fetch(origin + path, {
       method: 'POST',
       headers: {
@@ -41,6 +51,12 @@ test('HTTP handler shares a room between host, player and QR while keeping isola
       },
       body: JSON.stringify(data),
     });
+}
+
+test('HTTP handler shares a room between host, player and QR while keeping isolated instances', async (context) => {
+  const origin = await openServer(context);
+  const isolated = await openServer(context);
+  const post = postAt(origin);
   const create = await post('/api/host', { presetId: 'new-year-party' });
   assert.equal(create.status, 200);
   const { code, round } = (await create.json()) as {
@@ -82,4 +98,460 @@ test('HTTP handler shares a room between host, player and QR while keeping isola
     games.presets.some(({ id }: { id: string }) => id === 'new-year-party'),
   );
   assert.equal((await fetch(origin + '/api/library')).status, 200);
+});
+
+test('decade questions derive three choices from the release year and validate the track', async () => {
+  const form = new FormData();
+  form.set('title', 'Запись для проверки года');
+  form.set('artist', 'Исполнитель');
+  form.set('track', new File([new Uint8Array(48)], 'fixture.wav'));
+  const song = await saveSong(form);
+  const question = {
+    kind: 'guess-decade',
+    songId: song.id,
+    audioAssetId: song.assets[0].id,
+    audioStartSeconds: 2,
+    audioEndSeconds: 10,
+    releaseYear: 2003,
+    answer: '1990-е',
+    choices: ['1990-е'],
+  };
+  const draft = {
+    title: 'Проверка года',
+    category: 'Тест',
+    durationSeconds: 30,
+  };
+  const game = await validateGame({ ...draft, questions: [question] });
+  assert.equal(game.questions[0].answer, '2000-е');
+  assert.deepEqual(game.questions[0].choices, ['1990-е', '2000-е', '2010-е']);
+  assert.equal(game.questions[0].songTitle, song.title);
+  assert.equal(game.questions[0].releaseYear, 2003);
+  for (const invalid of [
+    { releaseYear: '2003' },
+    { releaseYear: 2003.5 },
+    { releaseYear: 1899 },
+    { releaseYear: new Date().getFullYear() + 1 },
+    { audioAssetId: '' },
+  ]) {
+    await assert.rejects(
+      validateGame({ ...draft, questions: [{ ...question, ...invalid }] }),
+    );
+  }
+});
+
+test('a film question keeps the options and recording title private until the right phase', async (context) => {
+  const form = new FormData();
+  form.set('title', 'Запись для проверки фильма');
+  form.set('track', new File([new Uint8Array(48)], 'fixture.wav'));
+  const song = await saveSong(form);
+  const question = {
+    kind: 'guess-film',
+    songId: song.id,
+    audioAssetId: song.assets[0].id,
+    audioStartSeconds: 2,
+    audioEndSeconds: 10,
+    answer: 'Первый фильм',
+    choices: ['Первый фильм', 'Второй фильм', 'Третий фильм'],
+  };
+  const draft = {
+    title: 'Проверка кино',
+    category: 'Тест',
+    durationSeconds: 30,
+  };
+  await assert.rejects(
+    validateGame({
+      ...draft,
+      questions: [
+        {
+          ...question,
+          choices: ['Второй фильм', 'Третий фильм', 'Четвёртый фильм'],
+        },
+      ],
+    }),
+  );
+  const saved = await saveGame(
+    await validateGame({ ...draft, questions: [question] }),
+  );
+  assert.ok(saved);
+  const origin = await openServer(context);
+  const post = postAt(origin);
+  const { code } = (await (await post('/api/host', {})).json()) as {
+    code: string;
+  };
+  const path = `/api/rooms/${code}`;
+  const chosen = await post(path + '/theme', { themeId: saved.id });
+  const { round } = (await chosen.json()) as { round: { id: string } };
+  const playerId = 'c'.repeat(32);
+  assert.equal(
+    (await post(path + '/join', { name: 'Лена', playerId })).status,
+    201,
+  );
+  const action = { roundId: round.id, question: 1 };
+  const advanced = await post(path + '/advance', {
+    ...action,
+    question: 0,
+    phase: 'waiting',
+  });
+  const ready = (await advanced.json()) as {
+    round: { phase: string };
+    audioUrl: string;
+  };
+  assert.equal(ready.round.phase, 'audio-ready');
+  assert.equal(ready.audioUrl, `/api/library/${song.id}/${song.assets[0].id}`);
+  assert.equal('choices' in ready.round, false);
+  const played = await post(path + '/play-audio', action);
+  const answering = (await played.json()) as {
+    round: { phase: string; choices: string[] };
+  };
+  assert.equal(answering.round.phase, 'answering');
+  assert.deepEqual(new Set(answering.round.choices), new Set(question.choices));
+  assert.equal('answer' in answering.round, false);
+  assert.equal('songTitle' in answering.round, false);
+  const answered = await post(
+    path + '/answer',
+    { ...action, answer: question.answer },
+    playerId,
+  );
+  const result = (await answered.json()) as {
+    player: { score: number };
+    round: { answer: string; songTitle: string };
+  };
+  assert.equal(result.player.score, 1);
+  assert.equal(result.round.answer, question.answer);
+  assert.equal(result.round.songTitle, song.title);
+});
+
+test('original and cover use separate recordings and show credits only after the answer', async (context) => {
+  const origin = await openServer(context);
+  const post = postAt(origin);
+  const songTitle = 'Песня для проверки';
+  const artists = ['Первый исполнитель', 'Второй исполнитель'];
+  const songs = await Promise.all(
+    artists.map((artist) => {
+      const form = new FormData();
+      form.set('title', songTitle);
+      form.set('artist', artist);
+      form.set('track', new File([new Uint8Array(48)], 'fixture.wav'));
+      return saveSong(form);
+    }),
+  );
+  const clips = songs.map((song) => ({
+    songId: song.id,
+    audioAssetId: song.assets[0].id,
+    startSeconds: 0,
+    endSeconds: 8,
+  }));
+  const draft = {
+    title: 'Проверка кавера',
+    category: 'Тест',
+    durationSeconds: 30,
+  };
+  await assert.rejects(
+    validateGame({
+      ...draft,
+      questions: [{ kind: 'original-cover', clips: [clips[0], clips[0]] }],
+    }),
+  );
+  await assert.rejects(
+    validateGame({
+      ...draft,
+      questions: [{ kind: 'song-pair', clips }],
+    }),
+  );
+  const game = await saveGame(
+    await validateGame({
+      ...draft,
+      questions: [{ kind: 'original-cover', clips }],
+    }),
+  );
+  assert.ok(game);
+  const response = await post('/api/host', {});
+  const { code } = (await response.json()) as { code: string };
+  const path = `/api/rooms/${code}`;
+  const chosen = await post(path + '/theme', { themeId: game.id });
+  const { round } = (await chosen.json()) as { round: { id: string } };
+  const playerId = 'd'.repeat(32);
+  assert.equal(
+    (await post(path + '/join', { name: 'Лена', playerId })).status,
+    201,
+  );
+  const ready = await post(path + '/advance', {
+    roundId: round.id,
+    question: 0,
+    phase: 'waiting',
+  });
+  const first = (await ready.json()) as { audioUrl: string };
+  const playback = (step: number) =>
+    post(path + '/play-audio', {
+      roundId: round.id,
+      question: 1,
+      step,
+    });
+  assert.equal((await playback(1)).status, 409);
+  const second = (await (await playback(0)).json()) as {
+    audioUrl: string;
+    round: { phase: string };
+  };
+  assert.notEqual(first.audioUrl, second.audioUrl);
+  assert.match(second.audioUrl, new RegExp(songs[1].id));
+  assert.equal(second.round.phase, 'audio-ready');
+  const answering = (await (await playback(1)).json()) as {
+    round: { phase: string };
+  };
+  assert.equal(answering.round.phase, 'answering');
+  assert.equal('recordingArtists' in answering.round, false);
+  assert.equal('answer' in answering.round, false);
+  const answered = await post(
+    path + '/answer',
+    { roundId: round.id, question: 1, answer: songTitle },
+    playerId,
+  );
+  const result = (await answered.json()) as {
+    player: { score: number };
+    round: { phase: string; recordingArtists: string[] };
+  };
+  assert.equal(result.round.phase, 'revealed');
+  assert.equal(result.player.score, 1);
+  assert.deepEqual(result.round.recordingArtists, artists);
+});
+
+test('picture questions publish the clue image and keep its answer hidden', async (context) => {
+  const origin = await openServer(context);
+  const post = postAt(origin);
+  const png = Buffer.from(
+    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jZ1sAAAAASUVORK5CYII=',
+    'base64',
+  );
+  const upload = (body: Buffer) =>
+    fetch(origin + '/api/game-images', {
+      method: 'POST',
+      headers: { 'Content-Type': 'image/png' },
+      body: new Uint8Array(body),
+    });
+  assert.equal((await upload(Buffer.from('not an image'))).status, 400);
+  const accepted = await upload(png);
+  assert.equal(accepted.status, 201);
+  const { id } = (await accepted.json()) as { id: string };
+  const image = await fetch(origin + '/api/game-images/' + id);
+  assert.equal(image.headers.get('content-type'), 'image/png');
+  assert.deepEqual(Buffer.from(await image.arrayBuffer()), png);
+  const answer = 'Название песни для теста';
+  const question = {
+    kind: 'picture-song',
+    line: 'Описание рисунка',
+    answer,
+    imageId: id,
+  };
+  const draft = {
+    title: 'Проверка картин',
+    category: 'Тест',
+    durationSeconds: 30,
+    questions: [question],
+  };
+  await assert.rejects(
+    validateGame({
+      ...draft,
+      questions: [{ ...question, imageId: '0'.repeat(64) + '.png' }],
+    }),
+  );
+  const game = await saveGame(await validateGame(draft));
+  assert.ok(game);
+  const response = await post('/api/host', {});
+  const { code } = (await response.json()) as { code: string };
+  const path = `/api/rooms/${code}`;
+  const selected = await post(path + '/theme', { themeId: game.id });
+  assert.equal(selected.status, 200);
+  const { round } = (await selected.json()) as { round: { id: string } };
+  const playerId = 'c'.repeat(32);
+  assert.equal(
+    (await post(path + '/join', { name: 'Лена', playerId })).status,
+    201,
+  );
+  const opened = await post(path + '/advance', {
+    roundId: round.id,
+    question: 0,
+    phase: 'waiting',
+  });
+  assert.equal(opened.status, 200);
+  const visible = await fetch(origin + path, {
+    headers: { 'X-Player-Id': playerId },
+  });
+  const player = (await visible.json()) as {
+    round: { phase: string; line: string; imageId: string; answer?: string };
+  };
+  assert.equal(player.round.phase, 'answering');
+  assert.equal(player.round.imageId, id);
+  assert.equal(player.round.line, question.line);
+  assert.equal('answer' in player.round, false);
+  const answered = await post(
+    path + '/answer',
+    { roundId: round.id, question: 1, answer },
+    playerId,
+  );
+  assert.equal(answered.status, 200);
+  const result = (await answered.json()) as {
+    player: { score: number };
+    round: { answer: string };
+  };
+  assert.equal(result.player.score, 1);
+  assert.equal(result.round.answer, answer);
+});
+
+test('reordered lines accept a full permutation over HTTP and score the exact order', async (context) => {
+  const solution = [
+    'Первая строка состоит из нескольких слов.',
+    'Вторая строка продолжается здесь.',
+    'Третья строка дополняет пример.',
+    'Четвёртая строка завершает пример.',
+  ];
+  const correctOrder = solution.join('\n');
+  const game = await saveGame(
+    await validateGame({
+      title: 'Порядок строк',
+      category: 'Тест',
+      durationSeconds: 30,
+      questions: [{ kind: 'reorder-lines', answer: correctOrder }],
+    }),
+  );
+  assert.ok(game);
+  const origin = await openServer(context);
+  const post = postAt(origin);
+  const create = await post('/api/host', {});
+  assert.equal(create.status, 200);
+  const { code } = (await create.json()) as { code: string };
+  const path = `/api/rooms/${code}`;
+  const selected = await post(path + '/theme', { themeId: game.id });
+  assert.equal(selected.status, 200);
+  const { round } = (await selected.json()) as { round: { id: string } };
+  const first = 'a'.repeat(32);
+  const second = 'b'.repeat(32);
+  for (const [playerId, name] of [
+    [first, 'Ника'],
+    [second, 'Саша'],
+  ]) {
+    assert.equal((await post(path + '/join', { name, playerId })).status, 201);
+  }
+  const opened = await post(path + '/advance', {
+    roundId: round.id,
+    phase: 'waiting',
+    question: 0,
+  });
+  assert.equal(opened.status, 200);
+  const { round: active } = (await opened.json()) as {
+    round: { kind: string; phase: string; choices: string[]; answer?: string };
+  };
+  assert.equal(active.kind, 'reorder-lines');
+  assert.equal(active.phase, 'answering');
+  assert.equal('answer' in active, false);
+  assert.deepEqual(new Set(active.choices), new Set(solution));
+  assert.notDeepEqual(active.choices, solution);
+  assert.ok(correctOrder.length > 80);
+
+  const submit = (answer: string, playerId: string) =>
+    post(
+      path + '/answer',
+      { roundId: round.id, question: 1, answer },
+      playerId,
+    );
+  assert.equal((await submit(solution[0], first)).status, 409);
+  assert.equal(
+    (await submit([solution[0], ...solution.slice(0, -1)].join('\n'), first))
+      .status,
+    409,
+  );
+  assert.equal((await submit(active.choices.join('\n'), second)).status, 200);
+  const answered = await submit(correctOrder, first);
+  assert.equal(answered.status, 200);
+  const result = (await answered.json()) as {
+    player: { score: number };
+    players: { name: string; score: number }[];
+    round: { answer: string; phase: string };
+  };
+  assert.equal(result.round.phase, 'revealed');
+  assert.equal(result.round.answer, correctOrder);
+  assert.equal(result.player.score, 1);
+  assert.equal(result.players.find(({ name }) => name === 'Саша')?.score, 0);
+});
+
+test('pantomime requires two players, keeps the title private and rotates performers', async (context) => {
+  const game = await saveGame(
+    await validateGame({
+      title: 'Проверка пантомимы',
+      category: 'Тест',
+      durationSeconds: 30,
+      questions: [
+        { kind: 'pantomime', answer: 'Первое название' },
+        { kind: 'pantomime', answer: 'Второе название' },
+      ],
+    }),
+  );
+  assert.ok(game);
+  const origin = await openServer(context);
+  const post = postAt(origin);
+  const create = await post('/api/host', {});
+  assert.equal(create.status, 200);
+  const { code } = (await create.json()) as { code: string };
+  const path = `/api/rooms/${code}`;
+  const selected = await post(path + '/theme', { themeId: game.id });
+  assert.equal(selected.status, 200);
+  const { round } = (await selected.json()) as { round: { id: string } };
+  const roundId = round.id;
+  const first = 'a'.repeat(32);
+  const second = 'b'.repeat(32);
+  assert.equal(
+    (await post(path + '/join', { name: 'Ника', playerId: first })).status,
+    201,
+  );
+  const start = () =>
+    post(path + '/advance', { roundId, question: 0, phase: 'waiting' });
+  assert.equal((await start()).status, 409);
+  assert.equal(
+    (await post(path + '/join', { name: 'Саша', playerId: second })).status,
+    201,
+  );
+  const opened = await start();
+  assert.equal(opened.status, 200);
+  const hostText = await opened.text();
+  assert.ok(hostText.includes('Ника'));
+  assert.ok(!hostText.includes('Первое название'));
+  const playerRound = async (playerId: string) => {
+    const response = await fetch(origin + path, {
+      headers: { 'X-Player-Id': playerId },
+    });
+    assert.equal(response.status, 200);
+    const { round } = (await response.json()) as {
+      round: {
+        phase: string;
+        performerName?: string;
+        isPerformer?: true;
+        songToAct?: string;
+        eligible?: boolean;
+      };
+    };
+    return round;
+  };
+  const performer = await playerRound(first);
+  const guesser = await playerRound(second);
+  assert.equal(performer.songToAct, 'Первое название');
+  assert.equal(performer.eligible, false);
+  assert.equal(guesser.songToAct, undefined);
+  assert.equal(guesser.eligible, true);
+  const answer = { roundId, question: 1, answer: 'Первое название' };
+  assert.equal((await post(path + '/answer', answer, first)).status, 409);
+  const result = await post(path + '/answer', answer, second);
+  assert.equal(result.status, 200);
+  const revealed = (await result.json()) as {
+    round: { phase: string; answer: string };
+    player: { score: number };
+  };
+  assert.equal(revealed.round.phase, 'revealed');
+  assert.equal(revealed.round.answer, 'Первое название');
+  assert.equal(revealed.player.score, 1);
+  assert.equal(
+    (await post(path + '/advance', { roundId, question: 1, phase: 'revealed' }))
+      .status,
+    200,
+  );
+  assert.equal((await playerRound(first)).songToAct, undefined);
+  assert.equal((await playerRound(second)).songToAct, 'Второе название');
 });

@@ -3,6 +3,7 @@ import { HostPage } from '../pages/host';
 import { EditorPage } from '../pages/editor';
 import { LibraryPage } from '../pages/library';
 import { PlayerPage } from '../pages/player';
+import logoUrl from './karaoke-logo.png?no-inline';
 import './globals.css';
 import styles from './App.module.css';
 
@@ -16,18 +17,21 @@ if (!root) throw new Error('Не найден контейнер приложе�
 createRoot(root).render(
   <div className={styles.shell}>
     <header className={styles.masthead}>
-      <span className={styles.meter} aria-hidden="true">
-        <i />
-        <i />
-        <i />
-        <i />
+      <span className={styles.brand}>
+        <img src={logoUrl} alt="" width="28" height="28" />
+        Караоке
       </span>
-      <span>Караоке</span>
       {(isHost || isLibrary || isEditor) && (
         <nav className={styles.navLink} aria-label="Меню ведущего">
-          {!isHost && <a href="/">Комната</a>}
-          {!isLibrary && <a href="/library">Фонотека</a>}
-          {!isEditor && <a href="/editor">Редактор игр</a>}
+          <a href="/" aria-current={isHost ? 'page' : undefined}>
+            Комната
+          </a>
+          <a href="/library" aria-current={isLibrary ? 'page' : undefined}>
+            Фонотека
+          </a>
+          <a href="/editor" aria-current={isEditor ? 'page' : undefined}>
+            Редактор игр
+          </a>
         </nav>
       )}
     </header>

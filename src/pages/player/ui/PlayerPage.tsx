@@ -41,14 +41,21 @@ function JoinedPlayer({
         0,
       )
     : (snapshot?.player.score ?? 0);
+  const phase = snapshot?.round.phase;
+  const showRoster =
+    phase === 'waiting' ||
+    phase === 'finished' ||
+    (phase === 'revealed' &&
+      snapshot?.round.roundEnd &&
+      !snapshot.round.blitz?.pending);
   return (
     <>
-      <h1>Ты в игре!</h1>
-      <p>
-        Твоё имя на общем экране — <strong>{session.name}</strong>.
-      </p>
-      {snapshot && <p>{snapshot.themeTitle}</p>}
-      {team && <p>Твоя команда: {team}</p>}
+      <div className={styles.playerIdentity}>
+        <strong>{session.name}</strong>
+        {team && <span>Команда {team}</span>}
+      </div>
+      {snapshot && phase === 'waiting' && <h1>{snapshot.themeTitle}</h1>}
+      {!snapshot && !connectionError && <p role="status">Подключаемся…</p>}
       {snapshot && (
         <>
           <PlayerVoiceRound
@@ -57,13 +64,39 @@ function JoinedPlayer({
             team={team}
             busy={busy}
             onVolumeSample={sampleVolume}
+            onHallChoice={(hallChoice, hallStage) => {
+              void mutate(() =>
+                submitAnswer(session, snapshot.round, {
+                  hallChoice,
+                  hallStage,
+                }),
+              );
+            }}
+            onBlitzSubmit={(title) =>
+              mutate(() => submitAnswer(session, snapshot.round, title))
+            }
+            onBingoMark={(bingoCell, bingoDraw) => {
+              void mutate(() =>
+                submitAnswer(session, snapshot.round, { bingoCell, bingoDraw }),
+              );
+            }}
+            onBid={(bidSeconds) => {
+              void mutate(() =>
+                submitAnswer(session, snapshot.round, { bidSeconds }),
+              );
+            }}
+            onLineVote={(lineVote) => {
+              void mutate(() =>
+                submitAnswer(session, snapshot.round, { lineVote }),
+              );
+            }}
             onAnswer={(answer, selectedWord) => {
               void mutate(() =>
                 submitAnswer(session, snapshot.round, answer, selectedWord),
               );
             }}
           />
-          {snapshot.players && (
+          {showRoster && snapshot.players && (
             <RoomRoster
               players={snapshot.players}
               phase={snapshot.round.phase}
@@ -107,7 +140,7 @@ export function PlayerPage() {
   }
 
   return (
-    <section className={styles.panel}>
+    <section className={session ? styles.joined : styles.panel}>
       {session ? (
         <JoinedPlayer session={session} onReturn={() => setSession(null)} />
       ) : (
@@ -132,7 +165,6 @@ export function PlayerPage() {
               maxLength={24}
               value={name}
               onChange={(event) => setName(event.currentTarget.value)}
-              placeholder="Как тебя зовут?"
               required
             />
             <Button type="submit" disabled={busy}>

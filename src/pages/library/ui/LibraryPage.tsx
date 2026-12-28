@@ -8,6 +8,7 @@ const kindLabels = {
   track: 'Основной трек',
   excerpt: 'Отрывок',
   backing: 'Минусовка',
+  vocal: 'Вокальный фрагмент',
 };
 
 function SongCard({ song }: { song: Song }) {

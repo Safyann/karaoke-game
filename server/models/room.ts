@@ -52,14 +52,17 @@ export function roomView(room: Room) {
   const question = room.theme.questions[round.question - 1];
   const revealChorus =
     round.phase === 'revealed' && question?.kind === 'finish-chorus';
+  const clip = question?.clips?.[round.clipIndex ?? 0];
+  const songId = clip?.songId ?? question?.songId;
+  const assetId = clip?.audioAssetId ?? question?.audioAssetId;
   const audioUrl =
     (round.phase === 'audio-ready' ||
-      round.phase === 'answering' ||
+      (round.phase === 'answering' && !round.auction && !round.bingo) ||
       revealChorus) &&
     isAudioQuestion(question?.kind) &&
-    question?.songId &&
-    question.audioAssetId
-      ? `/api/library/${question.songId}/${question.audioAssetId}`
+    songId &&
+    assetId
+      ? `/api/library/${songId}/${assetId}`
       : undefined;
   return {
     code: room.code,
@@ -70,12 +73,13 @@ export function roomView(room: Room) {
     audioStartSeconds: audioUrl
       ? revealChorus
         ? question?.audioEndSeconds
-        : question?.audioStartSeconds
+        : (clip?.startSeconds ?? question?.audioStartSeconds)
       : undefined,
     audioEndSeconds: audioUrl
-      ? revealChorus
-        ? question?.audioContinuationEndSeconds
-        : question?.audioEndSeconds
+      ? (round.auction?.current?.seconds ??
+        (revealChorus
+          ? question?.audioContinuationEndSeconds
+          : (clip?.endSeconds ?? question?.audioEndSeconds)))
       : undefined,
     themeId: room.theme.id,
   };

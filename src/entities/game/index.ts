@@ -1,6 +1,8 @@
 import { request } from '../../shared/api/request';
 import type { QuestionKind } from '../../../shared/game/question-kind';
 import type { SongSection } from '../../../shared/game/song-section';
+import type { SongClip } from '../../../shared/game/song-clip';
+import type { TimelineSource } from '../../../shared/game/song-timeline';
 
 export type { QuestionKind } from '../../../shared/game/question-kind';
 
@@ -10,13 +12,21 @@ export interface GameQuestion {
   answer: string;
   alternatives?: string[];
   choices?: readonly string[];
+  imageId?: string;
   hint?: string;
+  finalHint?: string;
   wrongWordIndex?: number;
   audioAssetId?: string;
   audioStartSeconds?: number;
   audioEndSeconds?: number;
   audioContinuationEndSeconds?: number;
+  releaseYear?: number;
+  timeline?: readonly TimelineSource[];
+  clips?: readonly SongClip[];
   songId?: string;
+  songIds?: readonly string[];
+  hallVoteCounts?: readonly (number | null)[];
+  explanation?: string;
   songSection?: SongSection;
 }
 
@@ -50,4 +60,12 @@ export function saveGame(draft: GameDraft, edited?: SavedGame) {
         body: { ...draft, revision: edited.revision },
       })
     : request<SavedGame>('/api/games', { body: draft });
+}
+
+export function uploadGameImage(file: File) {
+  return request<{ id: string }>('/api/game-images', { body: file });
+}
+
+export function gameImageUrl(id: string) {
+  return `/api/game-images/${encodeURIComponent(id)}`;
 }

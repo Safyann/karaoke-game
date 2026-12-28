@@ -11,13 +11,13 @@ export async function request<T>(
 ) {
   const headers = new Headers();
   if (playerId) headers.set('X-Player-Id', playerId);
-  const isForm = body instanceof FormData;
-  if (body && !isForm) headers.set('Content-Type', 'application/json');
+  const isRaw = body instanceof FormData || body instanceof Blob;
+  if (body && !isRaw) headers.set('Content-Type', 'application/json');
   let response: Response;
   try {
     response = await fetch(path, {
       method: method ?? (body ? 'POST' : 'GET'),
-      body: isForm ? body : body && JSON.stringify(body),
+      body: isRaw ? body : body && JSON.stringify(body),
       headers,
       signal,
     });

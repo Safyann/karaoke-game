@@ -1,0 +1,57 @@
+.grid {
+  display: grid;
+  grid-template-columns: repeat(10, minmax(0, 1fr));
+  width: min(100%, 28rem);
+  gap: 0.15rem;
+}
+
+.cell {
+  display: grid;
+  place-items: center;
+  min-width: 0;
+  padding: 0;
+  aspect-ratio: 1;
+  border: 1px solid var(--border);
+  border-radius: 0.3rem;
+  background: var(--surface-deep);
+  color: var(--text);
+  font: inherit;
+  font-weight: 700;
+}
+
+button.cell {
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.cell[data-found='true'] {
+  border-color: var(--accent);
+}
+
+.cell[aria-pressed='true'] {
+  background: var(--accent);
+  color: var(--surface-deep);
+}
+
+.answer,
+.found {
+  display: grid;
+  gap: 0.5rem;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.reset {
+  min-height: 2.75rem;
+  padding-inline: 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: 0.4rem;
+  background: var(--surface-deep);
+  color: var(--text);
+  font: inherit;
+}

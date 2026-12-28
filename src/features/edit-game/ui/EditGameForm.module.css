@@ -61,6 +61,13 @@
   overflow: auto;
 }
 
+.picturePreview {
+  display: block;
+  max-width: 100%;
+  max-height: 15rem;
+  border-radius: 0.5rem;
+}
+
 .secondary {
   justify-self: start;
   padding: 0.65rem 0.85rem;

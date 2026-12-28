@@ -19,23 +19,21 @@ export const classicEmoji = [
 export const winterWords = [
   {
     kind: 'word-substitution',
-    line: 'На варежку с неба упала ромашка.',
-    wrongWordIndex: 5,
-    answer: 'снежинка',
+    line: 'Котик и ветер',
+    wrongWordIndex: 2,
+    answer: 'снег',
   },
   {
     kind: 'word-substitution',
-    line: 'У снеговика вместо носа выросла клубника.',
-    wrongWordIndex: 5,
-    answer: 'морковка',
-    alternatives: ['морковь'],
+    line: 'Дед Мороз вальс',
+    wrongWordIndex: 2,
+    answer: 'блюз',
   },
   {
     kind: 'word-substitution',
-    line: 'С заснеженной горки дети скатились на самокате.',
-    wrongWordIndex: 6,
-    answer: 'санках',
-    alternatives: ['ледянке', 'ватрушке'],
+    line: 'Подарок Деда',
+    wrongWordIndex: 1,
+    answer: 'Санты',
   },
 ] as const satisfies readonly GameQuestion[];
 
@@ -65,24 +63,21 @@ export const festiveEmoji = [
 export const midnightWords = [
   {
     kind: 'word-substitution',
-    line: 'В полночь на башне пробили трамваи.',
-    wrongWordIndex: 5,
-    answer: 'куранты',
-    alternatives: ['часы'],
+    line: 'Новогодняя буря',
+    wrongWordIndex: 1,
+    answer: 'ночь',
   },
   {
     kind: 'word-substitution',
-    line: 'На верхушке ёлки мерцала кастрюля.',
-    wrongWordIndex: 4,
-    answer: 'звезда',
-    alternatives: ['звёздочка'],
+    line: 'Новогодний танец',
+    wrongWordIndex: 1,
+    answer: 'поцелуй',
   },
   {
     kind: 'word-substitution',
-    line: 'После полуночи над площадью рассыпался разноцветный компот.',
-    wrongWordIndex: 6,
-    answer: 'салют',
-    alternatives: ['фейерверк'],
+    line: 'Москва летняя',
+    wrongWordIndex: 1,
+    answer: 'новогодняя',
   },
 ] as const satisfies readonly GameQuestion[];
 
@@ -113,22 +108,21 @@ export const snowEmoji = [
 export const frostyWords = [
   {
     kind: 'word-substitution',
-    line: 'На окнах мороз рисует буквы.',
-    wrongWordIndex: 4,
-    answer: 'узоры',
+    line: 'Летний сон',
+    wrongWordIndex: 0,
+    answer: 'Зимний',
   },
   {
     kind: 'word-substitution',
-    line: 'На новогодней ёлке зажглись фонари.',
-    wrongWordIndex: 4,
-    answer: 'огоньки',
-    alternatives: ['лампочки'],
+    line: 'Звенит январская капель',
+    wrongWordIndex: 2,
+    answer: 'вьюга',
   },
   {
     kind: 'word-substitution',
-    line: 'На катке мы зашнуровали тапочки.',
-    wrongWordIndex: 4,
-    answer: 'коньки',
+    line: 'Разговор со страхом',
+    wrongWordIndex: 2,
+    answer: 'счастьем',
   },
 ] as const satisfies readonly GameQuestion[];
 

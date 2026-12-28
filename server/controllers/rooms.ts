@@ -1,7 +1,17 @@
+import { maxCreativeLineLength } from '../../shared/game/creative-line.ts';
 import type { Request, Response } from 'express';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import QRCode from 'qrcode';
-import { maxSungAnswerLength } from '../../shared/game/game-limits.ts';
+import {
+  maxReorderAnswerLength,
+  maxSungAnswerLength,
+} from '../../shared/game/game-limits.ts';
+import {
+  maxSongPairAnswerLength,
+  maxSongTitleLength,
+} from '../../shared/game/song-clip.ts';
+import { timelineSize } from '../../shared/game/song-timeline.ts';
+import { usesLivePerformer } from '../../shared/game/question-kind.ts';
 import { defaultTheme, describePresets } from '../models/game-themes.ts';
 import { maxRoomPlayers, teamForPosition } from '../../shared/game/teams.ts';
 import { planTeamTurns } from '../services/team-turns.ts';
@@ -159,7 +169,9 @@ type RoundAction =
   | 'theme'
   | 'mode'
   | 'play-audio'
-  | 'skip-audio';
+  | 'skip-audio'
+  | 'score-performance'
+  | 'review-blitz';
 
 export function roundAction(action: RoundAction) {
   return async (request: Request, response: Response, currentRoom: Room) => {
@@ -242,16 +254,85 @@ export function roundAction(action: RoundAction) {
               data.question,
               typeof data.step === 'number' ? data.step : undefined,
             )
-          : currentRoom.round.skipAudio(data.question));
+          : currentRoom.round.skipAudio(
+              data.question,
+              typeof data.step === 'number' ? data.step : undefined,
+            ));
       if (!handled)
         return json(response, 409, { error: 'Это аудиозадание уже закрыто.' });
       return json(response, 200, roomView(currentRoom));
     }
-    if (action === 'advance') {
+    if (action === 'review-blitz') {
       if (
-        currentRoom.teamCount &&
-        currentRoom.round.view().phase === 'waiting'
+        typeof data.question !== 'number' ||
+        typeof data.responseId !== 'number' ||
+        typeof data.accepted !== 'boolean' ||
+        !currentRoom.round.reviewBlitz(
+          data.question,
+          data.responseId,
+          data.accepted,
+        )
+      )
+        return json(response, 409, {
+          error: 'Этот ответ недоступен для проверки.',
+        });
+      return json(response, 200, roomView(currentRoom));
+    }
+    if (action === 'score-performance') {
+      if (
+        typeof data.question !== 'number' ||
+        typeof data.awarded !== 'boolean' ||
+        !currentRoom.round.scorePerformance(data.question, data.awarded)
+      )
+        return json(response, 409, {
+          error: 'Выступление уже оценено или ещё идёт.',
+        });
+      return json(response, 200, roomView(currentRoom));
+    }
+    if (action === 'advance') {
+      const round = currentRoom.round.view();
+      const nextQuestion = currentRoom.theme.questions[round.question];
+      const nextKind = nextQuestion?.kind;
+      if (
+        nextKind === 'hall-answer' &&
+        !nextQuestion.hallVoteCounts &&
+        currentRoom.players.size < 2
+      )
+        return json(response, 409, {
+          error: 'Для опроса зала нужны хотя бы два игрока.',
+        });
+      if (
+        nextKind === 'seconds-auction' &&
+        (currentRoom.teamCount === 1 || currentRoom.players.size < 2)
       ) {
+        return json(response, 409, {
+          error:
+            'Для аукциона нужны две команды или хотя бы два игрока в личном зачёте.',
+        });
+      }
+      if (
+        data.phase === round.phase &&
+        data.question === round.question &&
+        (usesLivePerformer(nextKind) ||
+          nextKind === 'karaoke-relay' ||
+          nextKind === 'sing-emotion' ||
+          nextKind === 'creative-line') &&
+        currentRoom.players.size < 2
+      ) {
+        return json(response, 409, {
+          error:
+            nextKind === 'hum-song'
+              ? 'Для раунда «Напой без слов» нужны хотя бы два игрока.'
+              : nextKind === 'karaoke-relay'
+                ? 'Для караоке-эстафеты нужны хотя бы два игрока.'
+                : nextKind === 'sing-emotion'
+                  ? 'Для раунда «Спой с эмоцией» нужны исполнитель и хотя бы один зритель.'
+                  : nextKind === 'creative-line'
+                    ? 'Для этого раунда нужны хотя бы два автора.'
+                    : 'Для пантомимы нужны хотя бы два игрока.',
+        });
+      }
+      if (currentRoom.teamCount && round.phase === 'waiting') {
         const { turns, error } = planTeamTurns(
           currentRoom.theme.questions,
           currentRoom.teamCount,
@@ -260,12 +341,40 @@ export function roundAction(action: RoundAction) {
           return json(response, 409, {
             error: 'Для каждой команды нужен хотя бы один игрок.',
           });
-        if (turns.length < currentRoom.teamCount)
+        if (
+          turns.length < currentRoom.teamCount &&
+          !currentRoom.theme.questions.every(
+            ({ kind }) =>
+              kind === 'seconds-auction' ||
+              kind === 'music-bingo' ||
+              kind === 'topic-blitz' ||
+              kind === 'hall-answer',
+          )
+        )
           return json(response, 409, {
             error:
               'Выберите игру с достаточным числом раундов для всех команд.',
           });
         if (error) return json(response, 409, { error });
+        if (
+          currentRoom.theme.questions.some(
+            ({ kind }) => kind === 'karaoke-relay',
+          )
+        ) {
+          const members = [...currentRoom.players.values()];
+          if (
+            Array.from(
+              { length: currentRoom.teamCount },
+              (_, index) => index + 1,
+            ).some(
+              (team) =>
+                members.filter((player) => player.team === team).length < 2,
+            )
+          )
+            return json(response, 409, {
+              error: 'Для эстафеты в каждой команде нужны хотя бы два игрока.',
+            });
+        }
       }
       if (
         (data.phase !== 'waiting' && data.phase !== 'revealed') ||
@@ -276,12 +385,94 @@ export function roundAction(action: RoundAction) {
       }
       return json(response, 200, roomView(currentRoom));
     }
+    if (data.hallChoice !== undefined) {
+      if (
+        !playerId ||
+        !player ||
+        typeof data.question !== 'number' ||
+        typeof data.hallChoice !== 'number' ||
+        (data.hallStage !== 'survey' && data.hallStage !== 'guess') ||
+        !currentRoom.round.chooseHallAnswer(
+          playerId,
+          data.question,
+          data.hallStage,
+          data.hallChoice,
+        )
+      )
+        return json(response, 409, {
+          error: 'В этом этапе выбор уже недоступен.',
+        });
+      return json(response, 200, playerView(currentRoom, playerId, player));
+    }
+    if (data.bingoCell !== undefined) {
+      if (
+        !playerId ||
+        !player ||
+        typeof data.question !== 'number' ||
+        typeof data.bingoDraw !== 'number' ||
+        typeof data.bingoCell !== 'number' ||
+        !currentRoom.round.markBingo(
+          playerId,
+          data.question,
+          data.bingoDraw,
+          data.bingoCell,
+        )
+      )
+        return json(response, 409, {
+          error: 'Эту клетку уже нельзя отметить.',
+        });
+      return json(response, 200, playerView(currentRoom, playerId, player));
+    }
+    if (data.bidSeconds !== undefined) {
+      if (
+        !playerId ||
+        !player ||
+        typeof data.question !== 'number' ||
+        typeof data.bidSeconds !== 'number' ||
+        !currentRoom.round.bidForSeconds(
+          playerId,
+          data.question,
+          data.bidSeconds,
+        )
+      )
+        return json(response, 409, {
+          error: 'Ставка недоступна или уже принята.',
+        });
+      return json(response, 200, playerView(currentRoom, playerId, player));
+    }
+    if (data.lineVote !== undefined) {
+      if (
+        !playerId ||
+        !player ||
+        typeof data.question !== 'number' ||
+        typeof data.lineVote !== 'number' ||
+        !currentRoom.round.voteForLine(playerId, data.question, data.lineVote)
+      )
+        return json(response, 409, {
+          error: 'Голосование закрыто или эта строчка недоступна.',
+        });
+      return json(response, 200, playerView(currentRoom, playerId, player));
+    }
     const answer = typeof data.answer === 'string' ? data.answer.trim() : '';
     const selectedWord =
       typeof data.selectedWord === 'number' ? data.selectedWord : undefined;
-    const { kind } = currentRoom.round.view();
+    const round = currentRoom.round.view(playerId);
+    const { kind } = round;
     const isSubstitution = kind === 'word-substitution';
-    const maxLength = kind === 'sing-missing-word' ? maxSungAnswerLength : 80;
+    let maxLength = 80;
+    if (kind === 'sing-missing-word') maxLength = maxSungAnswerLength;
+    if (kind === 'reorder-lines') maxLength = maxReorderAnswerLength;
+    if (kind === 'song-timeline')
+      maxLength = timelineSize * (maxSongTitleLength * 2 + ' — \n'.length) - 1;
+    if (kind === 'creative-line') maxLength = maxCreativeLineLength;
+    if (kind === 'song-pair') maxLength = maxSongPairAnswerLength;
+    if (
+      kind === 'original-cover' ||
+      kind === 'hum-song' ||
+      kind === 'seconds-auction' ||
+      kind === 'topic-blitz'
+    )
+      maxLength = maxSongTitleLength;
     if (isSubstitution && !Number.isInteger(selectedWord)) {
       return json(response, 400, {
         error: 'Сначала отметь подменённое слово.',
@@ -296,8 +487,35 @@ export function roundAction(action: RoundAction) {
       !playerId ||
       !player ||
       typeof data.question !== 'number' ||
-      !currentRoom.round.submit(playerId, data.question, answer, selectedWord)
+      !currentRoom.round.submit(
+        playerId,
+        data.question,
+        answer,
+        selectedWord,
+        typeof data.auctionAttempt === 'number'
+          ? data.auctionAttempt
+          : undefined,
+      )
     ) {
+      if (
+        kind === 'topic-blitz' &&
+        round.phase === 'answering' &&
+        round.eligible &&
+        data.question === round.question
+      )
+        return json(response, 409, {
+          error: 'Проверь название. Одну песню можно назвать только один раз.',
+        });
+      if (
+        kind === 'word-search' &&
+        round.phase === 'answering' &&
+        round.eligible &&
+        data.question === round.question
+      ) {
+        return json(response, 409, {
+          error: 'В этой цепочке нет загаданного названия. Попробуй другую.',
+        });
+      }
       return json(response, 409, {
         error: 'Приём ответов на это задание закрыт.',
       });

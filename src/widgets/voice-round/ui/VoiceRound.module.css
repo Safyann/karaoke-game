@@ -6,13 +6,9 @@
 }
 
 .stage {
-  padding: clamp(1rem, 3vw, 2rem);
-  background:
-    radial-gradient(ellipse at top right, #5f195955, transparent 55%),
-    var(--surface);
-  border: 1px solid var(--border);
-  border-radius: 0.75rem;
-  box-shadow: 0 0 2rem #a848bd25;
+  padding: clamp(1rem, 3vw, 2rem) clamp(1rem, 5vw, 4rem);
+  border-top: 4px solid var(--accent);
+  background: var(--surface);
 }
 
 .stage button {
@@ -20,8 +16,7 @@
 }
 
 .stage h1 {
-  font-size: clamp(1.7rem, 3vw, 2.75rem);
-  letter-spacing: -0.04em;
+  font-size: clamp(1.65rem, 3vw, 2.5rem);
 }
 
 .heading,
@@ -41,6 +36,42 @@
   font-variant-numeric: tabular-nums;
 }
 
+.player .heading {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+}
+
+.player .heading h1 {
+  font-size: clamp(1.55rem, 6vw, 2.25rem);
+  overflow-wrap: anywhere;
+}
+
+.score {
+  display: grid;
+  justify-items: end;
+  font-size: 0.75rem;
+  line-height: 1.15;
+}
+
+.score strong {
+  color: var(--accent);
+  font-size: 1.9rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.progressLabel {
+  font-size: 0.875rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.progress {
+  display: block;
+  width: 100%;
+  height: 0.3rem;
+  accent-color: var(--accent);
+}
+
 .stageLine,
 .phoneLine {
   color: var(--text);
@@ -48,15 +79,153 @@
   line-height: 1.2;
 }
 
+.bingoCard {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.4rem;
+}
+
+.bingoCell {
+  display: grid;
+  align-content: center;
+  gap: 0.3rem;
+  min-height: 5.5rem;
+  padding: 0.55rem 0.35rem;
+  border: 1px solid var(--border);
+  border-radius: 0.35rem;
+  background: var(--surface-deep);
+  color: var(--text);
+  font-size: 0.85rem;
+  overflow-wrap: anywhere;
+}
+
+.bingoCell small {
+  color: var(--muted);
+}
+
+.bingoCell:enabled {
+  border-color: var(--accent);
+  cursor: pointer;
+}
+
+.bingoCell:enabled:hover {
+  background: var(--surface);
+}
+
+.bingoMarked {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--ink);
+}
+
+.bingoMarked small {
+  color: inherit;
+}
+
+.bingoWinning {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
 .answerChoices {
   display: grid;
   gap: 0.65rem;
 }
 
+.orderLines {
+  margin: 0;
+  padding-inline-start: 1.75rem;
+  overflow-wrap: anywhere;
+}
+
+.blitzEntry {
+  padding-block: 0.4rem;
+}
+
+.lineBallot {
+  display: grid;
+  gap: 0.6rem;
+  margin: 0;
+  padding-inline-start: 1.75rem;
+  overflow-wrap: anywhere;
+}
+
+.lineBallot button {
+  width: 100%;
+  text-align: start;
+  overflow-wrap: anywhere;
+}
+
+.momentOrder {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.momentPosition {
+  display: block;
+  color: var(--muted);
+}
+
+.timeline {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.timeline li {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 0.75rem;
+  padding-block: 0.55rem;
+  border-bottom: 1px solid var(--border);
+  overflow-wrap: anywhere;
+}
+
+.timeline strong {
+  color: var(--accent);
+  font-variant-numeric: tabular-nums;
+}
+
+.orderLine {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.4rem 0.55rem;
+  border-bottom: 1px solid var(--border);
+}
+
+.orderActions {
+  display: flex;
+  gap: 0.35rem;
+}
+
+.orderActions button {
+  min-width: 2.75rem;
+  min-height: 2.75rem;
+  border: 1px solid var(--border);
+  border-radius: 0.25rem;
+  background: var(--surface-deep);
+  color: var(--text);
+  cursor: pointer;
+}
+
+.orderActions button[aria-disabled='true'],
+.orderActions button:disabled {
+  color: var(--muted);
+  cursor: default;
+}
+
+.orderActions button:hover:not([aria-disabled='true'], :disabled) {
+  color: var(--accent);
+  border-color: var(--accent);
+}
+
 .stageLine {
   font-size: clamp(1.7rem, 5vw, 4.5rem);
   max-width: 24ch;
-  margin-block: 1rem;
+  margin-block: clamp(0.75rem, 4vw, 2rem);
 }
 
 .phoneLine {
@@ -74,6 +243,22 @@
 .emoji {
   font-size: clamp(2rem, 7vw, 5rem);
   overflow-wrap: anywhere;
+}
+
+.stagePicture,
+.phonePicture {
+  display: block;
+  max-width: 100%;
+  object-fit: contain;
+  border-radius: 0.75rem;
+}
+
+.stagePicture {
+  max-height: min(60vh, 30rem);
+}
+
+.phonePicture {
+  max-height: 17rem;
 }
 
 .hint {
@@ -95,8 +280,8 @@
   min-height: 3.25rem;
   padding: 0.8rem 1.3rem;
   border: 1px solid var(--border);
-  border-radius: 0.5rem;
-  background: var(--surface-deep);
+  border-radius: 0.35rem;
+  background: transparent;
   color: var(--text);
   cursor: pointer;
 }
@@ -105,11 +290,19 @@
 .phoneTimer {
   color: var(--accent);
   font-variant-numeric: tabular-nums;
-  text-shadow: var(--neon-shadow);
 }
 
 .statusBar strong {
   font-size: clamp(2rem, 5vw, 4rem);
+}
+
+.phoneTimer {
+  font-size: 1.35rem;
+}
+
+.feedback:not(:empty) {
+  padding-inline-start: 0.75rem;
+  border-inline-start: 2px solid var(--accent);
 }
 
 .player p:empty {

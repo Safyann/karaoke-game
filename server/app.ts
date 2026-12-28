@@ -14,6 +14,12 @@ import { createGameRoutes } from './routes/games.ts';
 import { createLibraryRoutes } from './routes/library.ts';
 import { createRoomRoutes } from './routes/rooms.ts';
 
+const assetTypes = new Map([
+  ['js', 'text/javascript; charset=utf-8'],
+  ['css', 'text/css; charset=utf-8'],
+  ['png', 'image/png'],
+]);
+
 async function serveClient(_request: Request, response: Response) {
   const content = await readFile(
     new URL('../dist/index.html', import.meta.url),
@@ -40,7 +46,7 @@ export function createRequestHandler(network: RoomNetwork) {
     requireHost('Страница не найдена.', 404),
     serveClient,
   );
-  app.get(/^\/assets\/([\w-]+\.(js|css))$/, async (request, response) => {
+  app.get(/^\/assets\/([\w-]+\.(js|css|png))$/, async (request, response) => {
     const fileName = request.params[0];
     const extension = request.params[1];
     const content = await readFile(
@@ -50,9 +56,8 @@ export function createRequestHandler(network: RoomNetwork) {
       return null;
     });
     if (!content) return json(response, 404, { error: 'Файл не найден.' });
-    const type = extension === 'js' ? 'text/javascript' : 'text/css';
     response.writeHead(200, {
-      'Content-Type': `${type}; charset=utf-8`,
+      'Content-Type': assetTypes.get(extension) ?? 'application/octet-stream',
       'Cache-Control': 'public, max-age=31536000, immutable',
     });
     response.end(content);

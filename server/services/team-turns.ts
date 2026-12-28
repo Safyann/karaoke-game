@@ -1,3 +1,4 @@
+import { usesStagedPerformance } from '../../shared/game/question-kind.ts';
 import { teamForPosition } from '../../shared/game/teams.ts';
 import { roundStarts } from '../models/game-themes.ts';
 import type { GameTheme } from '../models/game-themes.ts';
@@ -6,7 +7,8 @@ function startsSongTurn(question: GameTheme['questions'][number] | undefined) {
   return (
     question?.songSection === 'verse' ||
     question?.kind === 'finish-chorus' ||
-    question?.kind === 'voice-volume'
+    question?.kind === 'voice-volume' ||
+    usesStagedPerformance(question?.kind)
   );
 }
 
@@ -14,7 +16,9 @@ export function planTeamTurns(
   questions: GameTheme['questions'],
   teamCount: number,
 ) {
-  const rounds = roundStarts(questions).map((start) => questions[start]);
+  const rounds = roundStarts(questions, teamCount > 0).map(
+    (start) => questions[start],
+  );
   const turns = rounds.map((_, index) =>
     teamCount ? teamForPosition(index + 1, teamCount) : undefined,
   );

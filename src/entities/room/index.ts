@@ -3,6 +3,8 @@ export {
   chooseTeamCount,
   chooseTheme,
   controlRoundAudio,
+  scorePerformance,
+  reviewBlitz,
   createRoom,
   joinRoom,
   loadHost,

@@ -31,10 +31,14 @@ const SpeechRecognition =
 export function VoiceAnswer({
   busy,
   singing = false,
+  showKeyboardInput = false,
+  maxLength = singing ? maxSungAnswerLength : 80,
   onAnswer,
 }: {
   busy: boolean;
   singing?: boolean;
+  showKeyboardInput?: boolean;
+  maxLength?: number;
   onAnswer: (answer: string) => void;
 }) {
   const [useDictation, setUseDictation] = useState(
@@ -46,7 +50,6 @@ export function VoiceAnswer({
   const [status, setStatus] = useState('');
   const active = useRef<Recognition | null>(null);
   const dictationInput = useRef<HTMLInputElement>(null);
-  const maxLength = singing ? maxSungAnswerLength : 80;
 
   useEffect(
     () => () => {
@@ -158,27 +161,31 @@ export function VoiceAnswer({
           {microphoneLabel}
         </span>
       </Button>
-      {useDictation && (
-        <>
-          <p>
-            Коснись поля, нажми микрофон на клавиатуре и{' '}
-            {singing
-              ? 'пропой строку с недостающим словом.'
-              : 'произнеси ответ.'}
-          </p>
-          <Field
-            id="spoken-answer"
-            ref={dictationInput}
-            label="Ответ с клавиатурного микрофона"
-            value={transcript}
-            onChange={(event) => setTranscript(event.currentTarget.value)}
-            maxLength={maxLength}
-            autoComplete="off"
-            spellCheck={false}
-            disabled={busy}
-            placeholder="Нажми микрофон на клавиатуре"
-          />
-        </>
+      {useDictation && !showKeyboardInput && (
+        <p>
+          Коснись поля, нажми микрофон на клавиатуре и{' '}
+          {singing ? 'пропой строку с недостающим словом.' : 'произнеси ответ.'}
+        </p>
+      )}
+      {(useDictation || showKeyboardInput) && (
+        <Field
+          id="spoken-answer"
+          ref={dictationInput}
+          label={
+            showKeyboardInput
+              ? 'Название песни'
+              : 'Ответ с клавиатурного микрофона'
+          }
+          value={transcript}
+          onChange={(event) => setTranscript(event.currentTarget.value)}
+          maxLength={maxLength}
+          autoComplete="off"
+          spellCheck={false}
+          disabled={busy || (showKeyboardInput && microphonePhase !== 'idle')}
+          placeholder={
+            showKeyboardInput ? undefined : 'Нажми микрофон на клавиатуре'
+          }
+        />
       )}
       {status && <p role="status">{status}</p>}
       <Button

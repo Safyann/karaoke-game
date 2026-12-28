@@ -67,6 +67,14 @@ export function createRoomRoutes(roomState: RoomState, network: RoomNetwork) {
     /^\/api\/rooms\/(\d{6})\/skip-audio$/,
     withRoom(roundAction('skip-audio')),
   );
+  routes.post(
+    /^\/api\/rooms\/(\d{6})\/(?:score-relay|score-performance)$/,
+    withRoom(roundAction('score-performance')),
+  );
+  routes.post(
+    /^\/api\/rooms\/(\d{6})\/review-blitz$/,
+    withRoom(roundAction('review-blitz')),
+  );
   routes.use('/api/rooms', (_request, response) => roomNotFound(response));
   return routes;
 }

@@ -1,17 +1,29 @@
-.intro {
+.intro,
+.home {
   display: grid;
   justify-items: start;
+  gap: 1rem;
+}
+
+.home {
+  gap: 2rem;
+}
+
+.homeHeader {
+  display: flex;
+  width: 100%;
+  justify-content: space-between;
+  align-items: flex-end;
+  flex-wrap: wrap;
   gap: 1.25rem;
+  padding: clamp(1.25rem, 3vw, 2.5rem);
+  border-top: 4px solid var(--accent);
+  background: var(--surface);
 }
 
 .intro p {
   max-width: 30rem;
   font-size: clamp(1rem, 1.7vw, 1.3rem);
-}
-
-.intro h1 {
-  text-shadow: 0 0 2.4rem #ff79d259;
-  letter-spacing: -0.06em;
 }
 
 .presets {
@@ -22,41 +34,34 @@
 
 .presetList {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
-  gap: 0.75rem;
   padding: 0;
   margin: 0;
+  border-top: 1px solid var(--border);
   list-style: none;
 }
 
 .presetList li {
   display: grid;
-  justify-items: start;
-  grid-template-rows: auto 1fr auto;
-  gap: 0.75rem;
-  padding: 1rem;
-
-  --preset-accent: var(--accent);
-
-  border: 1px solid var(--border);
-  border-top: 2px solid var(--preset-accent);
-  border-radius: 0.75rem;
-  background: linear-gradient(150deg, #332048, var(--surface-deep) 82%);
-  box-shadow: 0 12px 36px #08041080;
-}
-
-.presetList li:nth-child(2) {
-  --preset-accent: var(--violet);
-}
-
-.presetList li:nth-child(3) {
-  --preset-accent: var(--pink);
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.25rem 1rem;
+  padding-block: 0.85rem;
+  border-bottom: 1px solid var(--border);
 }
 
 .presetList h3 {
   margin: 0;
-  color: var(--preset-accent);
-  font-size: clamp(1.2rem, 3vw, 1.55rem);
+  font-size: clamp(1.05rem, 2vw, 1.4rem);
+}
+
+.presetList p {
+  grid-row: 2;
+  font-size: 0.875rem;
+}
+
+.presetList button {
+  grid-area: 1 / 2 / span 2;
+  padding-inline: clamp(0.65rem, 2vw, 1.3rem);
 }
 
 .lobby {
@@ -70,7 +75,6 @@
   align-items: center;
   background: var(--surface);
   border: 1px solid var(--border);
-  border-radius: 0.75rem;
   padding: clamp(1rem, 3vw, 2rem);
 }
 
@@ -98,7 +102,6 @@
   line-height: 1;
   letter-spacing: 0.075em;
   font-variant-numeric: tabular-nums;
-  text-shadow: var(--neon-shadow);
 }
 
 .qr {
@@ -106,6 +109,7 @@
   height: auto;
   justify-self: center;
   background: #fff;
+  border: 0.35rem solid #fff;
 }
 
 .network select {
@@ -114,7 +118,7 @@
   margin-top: 0.35rem;
   padding: 0.75rem;
   border: 1px solid var(--border);
-  border-radius: 0.4rem;
+  border-radius: 0.25rem;
   background: var(--surface-deep);
   color: var(--text);
 }

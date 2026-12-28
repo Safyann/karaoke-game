@@ -30,7 +30,7 @@
 
 .zone {
   border-inline: 2px solid var(--accent);
-  background: rgb(112 255 234 / 15%);
+  background: color-mix(in srgb, var(--accent) 15%, transparent);
 }
 
 .meter[data-in-zone='true'] .fill {

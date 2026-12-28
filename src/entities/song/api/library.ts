@@ -2,7 +2,7 @@ import { request } from '../../../shared/api/request';
 
 export interface SongAsset {
   id: string;
-  kind: 'track' | 'excerpt' | 'backing';
+  kind: 'track' | 'excerpt' | 'backing' | 'vocal';
   name: string;
   type: string;
 }

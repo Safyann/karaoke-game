@@ -18,6 +18,7 @@ import { extname, join } from 'node:path';
 import { pipeline } from 'node:stream/promises';
 import { fileURLToPath } from 'node:url';
 import { json } from '../helpers/http.ts';
+import { maxSongTitleLength } from '../../shared/game/song-clip.ts';
 
 const libraryPath =
   process.env.KARAOKE_LIBRARY_DIR ??
@@ -37,7 +38,7 @@ const mediaTypes = new Map([
   ['.webm', 'audio/webm'],
 ]);
 
-const assetKinds = ['track', 'excerpt', 'backing'] as const;
+const assetKinds = ['track', 'excerpt', 'backing', 'vocal'] as const;
 type UploadedFile = Exclude<ReturnType<FormData['getAll']>[number], string>;
 
 interface SongAsset {
@@ -139,7 +140,7 @@ export async function saveSong(form: FormData) {
   const lyrics = text('lyrics');
   if (
     !title ||
-    title.length > 120 ||
+    title.length > maxSongTitleLength ||
     artist.length > 120 ||
     lyrics.length > 30000
   ) {
@@ -159,7 +160,7 @@ export async function saveSong(form: FormData) {
     if (files.length > (kind === 'excerpt' ? 12 : 1)) {
       throw new LibraryError(
         400,
-        'Можно добавить один трек, одну минусовку и до 12 отрывков.',
+        'Можно добавить один трек, одну минусовку, один вокальный фрагмент и до 12 отрывков.',
       );
     }
     for (const file of files) {

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { singFreezeStage } from '../../../../shared/game/song-clip';
 import { Button } from '../../../shared/ui';
 import styles from './VoiceRound.module.css';
 
@@ -8,6 +9,8 @@ interface RoundAudioProps {
   endSeconds?: number;
   ready: boolean;
   busy: boolean;
+  allowReplay?: boolean;
+  silenceInMiddle?: boolean;
   playLabel?: string;
   onPlayback?: () => void;
   onClipEnd?: () => void;
@@ -20,6 +23,8 @@ export function RoundAudio({
   endSeconds,
   ready,
   busy,
+  allowReplay = true,
+  silenceInMiddle = false,
   playLabel,
   onPlayback,
   onClipEnd,
@@ -36,6 +41,22 @@ export function RoundAudio({
     return () => element?.pause();
   }, [src]);
 
+  useEffect(() => {
+    const element = audio.current;
+    if (!element || !silenceInMiddle || !playing || endSeconds === undefined)
+      return;
+    const duration = endSeconds - startSeconds;
+    let frame = 0;
+    const followAudio = () => {
+      element.muted =
+        singFreezeStage(element.currentTime - startSeconds, duration) ===
+        'silent';
+      frame = requestAnimationFrame(followAudio);
+    };
+    followAudio();
+    return () => cancelAnimationFrame(frame);
+  }, [silenceInMiddle, playing, startSeconds, endSeconds]);
+
   async function play() {
     const element = audio.current;
     if (!element || starting) return;
@@ -50,6 +71,7 @@ export function RoundAudio({
         return;
       }
       element.currentTime = startSeconds;
+      if (silenceInMiddle) element.muted = false;
       clipFinished.current = false;
       await element.play();
       if (audio.current !== element) return;
@@ -78,12 +100,17 @@ export function RoundAudio({
           src={src}
           preload="metadata"
           onTimeUpdate={(event) => {
-            if (
-              endSeconds === undefined ||
-              event.currentTarget.currentTime < endSeconds
-            )
-              return;
-            event.currentTarget.pause();
+            const element = event.currentTarget;
+            if (endSeconds === undefined) return;
+            if (silenceInMiddle) {
+              element.muted =
+                singFreezeStage(
+                  element.currentTime - startSeconds,
+                  endSeconds - startSeconds,
+                ) === 'silent';
+            }
+            if (element.currentTime < endSeconds) return;
+            element.pause();
             finishClip();
           }}
           onEnded={finishClip}
@@ -93,7 +120,7 @@ export function RoundAudio({
         />
       )}
       <div className={styles.audioActions}>
-        {src && !playing && (
+        {src && !playing && (ready || allowReplay) && (
           <Button onClick={() => void play()} disabled={busy || starting}>
             {playLabel ??
               (ready ? 'Включить минусовку' : 'Воспроизвести ещё раз')}

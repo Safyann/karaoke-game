@@ -131,6 +131,13 @@ export function AddSongForm({ onSaved }: { onSaved: (song: Song) => void }) {
           type="file"
           accept={audioFormats}
         />
+        <Field
+          id="song-vocal"
+          label="Вокальный фрагмент без сопровождения"
+          name="vocal"
+          type="file"
+          accept={audioFormats}
+        />
         <label className={styles.lyrics} htmlFor="lyrics">
           Текст песни
           <textarea

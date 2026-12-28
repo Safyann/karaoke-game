@@ -1,3 +1,4 @@
+import type { HallStage } from '../../../../shared/game/hall-answer';
 import { request } from '../../../shared/api/request';
 import type {
   HostRoom,
@@ -55,6 +56,36 @@ export async function controlRoundAudio(
   return syncClock(
     await request<HostRoom>(`/api/rooms/${code}/${action}`, {
       body: { roundId: round.id, question: round.question, step },
+    }),
+  );
+}
+
+export async function reviewBlitz(
+  code: string,
+  round: Round,
+  responseId: number,
+  accepted: boolean,
+) {
+  return syncClock(
+    await request<HostRoom>(`/api/rooms/${code}/review-blitz`, {
+      body: {
+        roundId: round.id,
+        question: round.question,
+        responseId,
+        accepted,
+      },
+    }),
+  );
+}
+
+export async function scorePerformance(
+  code: string,
+  round: Round,
+  awarded: boolean,
+) {
+  return syncClock(
+    await request<HostRoom>(`/api/rooms/${code}/score-performance`, {
+      body: { roundId: round.id, question: round.question, awarded },
     }),
   );
 }
@@ -128,7 +159,12 @@ export async function readPlayerRoom(
 export async function submitAnswer(
   { code, playerId }: PlayerSession,
   round: Round,
-  answer: string,
+  answer:
+    | string
+    | { lineVote: number }
+    | { bidSeconds: number }
+    | { bingoCell: number; bingoDraw: number }
+    | { hallChoice: number; hallStage: HallStage },
   selectedWord?: number,
 ) {
   return syncClock(
@@ -137,8 +173,13 @@ export async function submitAnswer(
       body: {
         roundId: round.id,
         question: round.question,
-        answer,
-        selectedWord,
+        ...(typeof answer === 'string'
+          ? {
+              answer,
+              selectedWord,
+              auctionAttempt: round.auction?.current?.attempt,
+            }
+          : answer),
       },
     }),
   );

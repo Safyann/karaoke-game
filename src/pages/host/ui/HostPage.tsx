@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { maxRoomPlayers } from '../../../../shared/game/teams';
+import { usesLivePerformer } from '../../../../shared/game/question-kind';
 import {
   advanceRound,
   chooseTeamCount,
@@ -8,6 +9,8 @@ import {
   createRoom,
   loadHost,
   readHostRoom,
+  scorePerformance,
+  reviewBlitz,
   useRoomSync,
 } from '../../../entities/room';
 import type { GameTheme, HostRoom, HostSettings } from '../../../entities/room';
@@ -23,15 +26,14 @@ function Invite({ code, settings }: { code: string; settings: HostSettings }) {
   return (
     <section className={styles.invite} aria-labelledby="invite-title">
       <div className={styles.details}>
-        <h2 id="invite-title">Подключение</h2>
-        <p>Отсканируйте QR-код камерой телефона.</p>
+        <h2 id="invite-title">Вход с телефона</h2>
         <div className={styles.code}>
           <span>Код комнаты</span>
           <strong id="room-code">{code}</strong>
         </div>
         {address ? (
           <p>
-            Для ручного входа откройте <a href={url}>{url}</a>.
+            <a href={url}>{url}</a>
           </p>
         ) : (
           <p>Подключите компьютер к Wi-Fi и перезагрузите страницу.</p>
@@ -139,6 +141,19 @@ function Lobby({
     void mutate(() => chooseTheme(code, id));
   };
   const theme = settings.themes.find(({ id }) => id === room.themeId);
+  const isRelay = room.round.kind === 'karaoke-relay';
+  const needsHallAudience =
+    room.round.hallNeedsAudience && room.players.length < 2;
+  const needsAuctionEntrants =
+    room.round.kind === 'seconds-auction' &&
+    (room.teamCount === 1 || room.players.length < 2);
+  const needsRelaySingers =
+    isRelay && room.players.length < 2 * Math.max(1, room.teamCount);
+  const needsSecondPlayer =
+    (usesLivePerformer(room.round.kind) ||
+      room.round.kind === 'sing-emotion' ||
+      room.round.kind === 'creative-line') &&
+    room.players.length < 2;
   const picker = (
     <ThemePicker
       themes={settings.themes}
@@ -152,12 +167,7 @@ function Lobby({
       {room.round.phase === 'waiting' ? (
         <>
           <div className={styles.intro}>
-            <h1>
-              Игровая
-              <br />
-              комната
-            </h1>
-            <p>Подключите телефоны и компьютер к одной Wi-Fi-сети.</p>
+            <h1>Игровая комната</h1>
             {picker}
             <label className={styles.network}>
               Количество команд
@@ -177,10 +187,52 @@ function Lobby({
                 ))}
               </select>
             </label>
+            {needsHallAudience && (
+              <p>Для опроса зала нужны хотя бы два игрока.</p>
+            )}
+            {needsAuctionEntrants && (
+              <p>
+                Для аукциона нужны две команды или хотя бы два игрока в личном
+                зачёте.
+              </p>
+            )}
+            {needsRelaySingers && (
+              <p>
+                {room.teamCount
+                  ? 'Для эстафеты в каждой команде нужны хотя бы два игрока.'
+                  : 'Для эстафеты нужны хотя бы два игрока.'}
+              </p>
+            )}
+            {needsSecondPlayer && (
+              <p>
+                {room.round.kind === 'hum-song'
+                  ? 'Для раунда «Напой без слов» нужны хотя бы два игрока.'
+                  : room.round.kind === 'sing-emotion'
+                    ? 'Для раунда «Спой с эмоцией» нужны исполнитель и хотя бы один зритель.'
+                    : room.round.kind === 'creative-line'
+                      ? 'Для этого раунда нужны хотя бы два автора.'
+                      : 'Для пантомимы нужны хотя бы два игрока.'}
+              </p>
+            )}
+            {room.players.length === 0 &&
+              !needsRelaySingers &&
+              !needsAuctionEntrants &&
+              !needsHallAudience &&
+              !needsSecondPlayer && (
+                <p>
+                  Ждём игроков. Телефоны и компьютер должны быть в одной
+                  Wi-Fi-сети.
+                </p>
+              )}
             <Button
               onClick={advance}
               disabled={
-                busy || room.players.length < Math.max(1, room.teamCount)
+                busy ||
+                needsSecondPlayer ||
+                needsRelaySingers ||
+                needsAuctionEntrants ||
+                needsHallAudience ||
+                room.players.length < Math.max(1, room.teamCount)
               }
             >
               Начать раунд
@@ -198,6 +250,14 @@ function Lobby({
             themeTitle={theme?.title}
             busy={busy}
             onAdvance={advance}
+            onBlitzReview={(responseId, accepted) =>
+              void mutate(() =>
+                reviewBlitz(code, room.round, responseId, accepted),
+              )
+            }
+            onScorePerformance={(awarded) =>
+              void mutate(() => scorePerformance(code, room.round, awarded))
+            }
             onPlayback={(step) =>
               void mutate(() =>
                 controlRoundAudio(code, room.round, 'play-audio', step),
@@ -205,19 +265,31 @@ function Lobby({
             }
             onSkipAudio={() =>
               void mutate(() =>
-                controlRoundAudio(code, room.round, 'skip-audio'),
+                controlRoundAudio(
+                  code,
+                  room.round,
+                  'skip-audio',
+                  room.round.bingo?.draw ??
+                    room.round.auction?.current?.attempt,
+                ),
               )
             }
           />
         </div>
       )}
-      <div className={styles.stage}>
-        <RoomRoster
-          players={room.players}
-          phase={room.round.phase}
-          roundEnd={room.round.roundEnd}
-        />
-      </div>
+      {(room.round.phase === 'waiting' ||
+        room.round.phase === 'finished' ||
+        (room.round.phase === 'revealed' &&
+          room.round.roundEnd &&
+          !room.round.blitz?.pending)) && (
+        <div className={styles.stage}>
+          <RoomRoster
+            players={room.players}
+            phase={room.round.phase}
+            roundEnd={room.round.roundEnd}
+          />
+        </div>
+      )}
       {room.round.phase === 'finished' && (
         <div className={styles.intro}>
           {picker}
@@ -264,16 +336,13 @@ export function HostPage() {
   if (settings?.room)
     return <Lobby initialRoom={settings.room} settings={settings} />;
   return (
-    <section className={styles.intro}>
-      <h1>
-        Соберите
-        <br />
-        комнату
-      </h1>
-      <p>Откройте QR-код на общем экране. Игроки войдут с телефонов.</p>
-      <Button onClick={() => void create()} disabled={!settings || busy}>
-        Создать комнату
-      </Button>
+    <section className={styles.home}>
+      <header className={styles.homeHeader}>
+        <h1>Новая игра</h1>
+        <Button onClick={() => void create()} disabled={!settings || busy}>
+          Создать комнату
+        </Button>
+      </header>
       {(error || busy || !settings) && (
         <p role="status">
           {error || (busy ? 'Создаём комнату…' : 'Подключаемся…')}
@@ -293,9 +362,8 @@ export function HostPage() {
               <li key={preset.id}>
                 <h3>{preset.title}</h3>
                 <p>
-                  Раундов — {preset.roundCount}. Заданий —{' '}
-                  {preset.questionCount}. Время на ответ —{' '}
-                  {preset.durationSeconds} с.
+                  {preset.roundCount} раундов · {preset.questionCount} заданий ·{' '}
+                  {preset.durationSeconds} с на ответ
                 </p>
                 <Button
                   onClick={() => void create(preset.id)}

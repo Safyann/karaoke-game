@@ -9,6 +9,10 @@ import {
 } from '../server/models/game-themes.ts';
 import { validateGame } from '../server/models/game-library.ts';
 import { planTeamTurns } from '../server/services/team-turns.ts';
+import {
+  areWordSearchNeighbors,
+  wordSearchTitle,
+} from '../shared/game/word-search.ts';
 import type { GameTheme } from '../server/models/game-themes.ts';
 
 function setup(questions = defaultTheme.questions) {
@@ -133,6 +137,391 @@ test('chorus choices open after the clip and only the selected correct line scor
   const revealed = round.view('first');
   assert.equal(revealed.phase, 'revealed');
   assert.equal(revealed.answer, choices[0]);
+  assert.equal(players.get('first')?.score, 1);
+  assert.equal(players.get('second')?.score, 0);
+});
+
+test('artist choices stay hidden until the clip ends and score the recording artist', () => {
+  const choices = ['Первый дуэт', 'Вторая группа', 'Третий артист'];
+  const { round, players } = setup([
+    {
+      kind: 'guess-artist',
+      line: 'Кто исполняет этот фрагмент?',
+      answer: choices[1],
+      choices,
+      audioStartSeconds: 12,
+      audioEndSeconds: 20,
+    },
+  ]);
+  assert.equal(round.advance('waiting', 0), true);
+  const ready = round.view('first');
+  assert.equal(ready.phase, 'audio-ready');
+  assert.equal('choices' in ready || 'answer' in ready, false);
+  assert.equal(round.submit('first', 1, choices[1]), false);
+  assert.equal(round.startAudio(1), true);
+  const opened = round.view('first');
+  assert.equal(opened.phase, 'answering');
+  assert.deepEqual(new Set(opened.choices), new Set(choices));
+  assert.equal(opened.deadline - opened.serverTime, 30_000);
+  assert.equal('answer' in opened, false);
+  assert.equal(round.submit('first', 1, 'Другой исполнитель'), false);
+  assert.equal(round.submit('first', 1, choices[1]), true);
+  assert.equal(round.submit('second', 1, choices[0]), true);
+  const result = round.view('first');
+  assert.equal(result.phase, 'revealed');
+  assert.equal(result.answer, choices[1]);
+  assert.equal(players.get('first')?.score, 1);
+  assert.equal(players.get('second')?.score, 0);
+});
+
+test('a chorus quiz opens the title input after the middle clip', () => {
+  const { round, players } = setup([
+    {
+      kind: 'chorus-song',
+      line: 'Назовите песню по припеву',
+      answer: 'Знакомая песня',
+      alternatives: ['Короткое название'],
+      audioStartSeconds: 54.8,
+      audioEndSeconds: 62.8,
+    },
+  ]);
+  assert.equal(round.advance('waiting', 0), true);
+  const ready = round.view('first');
+  assert.equal(ready.phase, 'audio-ready');
+  assert.equal('answer' in ready || 'choices' in ready, false);
+  assert.equal(round.submit('first', 1, 'Знакомая песня'), false);
+  assert.equal(round.startAudio(1), true);
+  const opened = round.view('first');
+  assert.equal(opened.phase, 'answering');
+  assert.equal(opened.deadline - opened.serverTime, 30_000);
+  assert.equal(opened.choices, undefined);
+  assert.equal(round.submit('first', 1, 'Короткое название!'), true);
+  assert.equal(round.submit('second', 1, 'Другая песня'), true);
+  assert.equal(round.view().phase, 'revealed');
+  assert.equal(players.get('first')?.score, 1);
+  assert.equal(players.get('second')?.score, 0);
+});
+
+test('a vocal quiz waits for playback and scores a free-form title', () => {
+  const { round, players } = setup([
+    {
+      kind: 'voice-only',
+      line: 'Назовите песню по голосу',
+      answer: 'Знакомая песня',
+      audioStartSeconds: 0,
+      audioEndSeconds: 10,
+    },
+  ]);
+  assert.equal(round.advance('waiting', 0), true);
+  assert.equal(round.view('first').phase, 'audio-ready');
+  assert.equal(round.submit('first', 1, 'Знакомая песня'), false);
+  assert.equal(round.startAudio(1), true);
+  const opened = round.view('first');
+  assert.equal(opened.phase, 'answering');
+  assert.equal(opened.deadline - opened.serverTime, 30_000);
+  assert.equal(opened.choices, undefined);
+  assert.equal(round.submit('first', 1, 'Знакомая песня!'), true);
+  assert.equal(round.submit('second', 1, 'Другая песня'), true);
+  assert.equal(round.view().phase, 'revealed');
+  assert.equal(players.get('first')?.score, 1);
+  assert.equal(players.get('second')?.score, 0);
+});
+
+test('a song pair opens after both clips and scores each distinct title in any order', () => {
+  const { round, players } = setup([
+    {
+      kind: 'song-pair',
+      line: 'Назовите две песни',
+      answer: 'Зимняя песня\nЛетняя песня',
+      clips: ['first', 'second'].map((songId) => ({
+        songId,
+        audioAssetId: 'track',
+        startSeconds: 0,
+        endSeconds: 8,
+      })),
+    },
+  ]);
+  assert.equal(round.advance('waiting', 0), true);
+  assert.equal(round.startAudio(1, 1), false);
+  assert.equal(round.view().clipIndex, 0);
+  assert.equal(round.startAudio(1, 0), true);
+  assert.equal(round.startAudio(1, 0), true);
+  assert.equal(round.view().clipIndex, 1);
+  assert.equal(round.view().phase, 'audio-ready');
+  assert.equal(round.submit('first', 1, 'Зимняя песня'), false);
+  assert.equal(round.startAudio(1, 1), true);
+  const opened = round.view('first');
+  assert.equal(opened.phase, 'answering');
+  assert.equal(opened.deadline - opened.serverTime, 30_000);
+  assert.equal('answer' in opened, false);
+  assert.equal(round.submit('first', 1, 'Летняя песня!\nЗимняя песня'), true);
+  assert.equal(round.submit('second', 1, 'Зимняя песня\nЗимняя песня'), true);
+  assert.equal(round.view().phase, 'revealed');
+  assert.equal(players.get('first')?.score, 2);
+  assert.equal(players.get('second')?.score, 1);
+});
+
+test('song moments require three consecutive playback steps and score the full order', () => {
+  const { round, players } = setup([
+    {
+      kind: 'song-moments',
+      line: 'Расставьте фрагменты',
+      answer: 'Фрагмент 2\nФрагмент 3\nФрагмент 1',
+      songTitle: 'Зимняя песня',
+      clips: [100, 4, 54].map((startSeconds) => ({
+        songId: 'song',
+        audioAssetId: 'track',
+        startSeconds,
+        endSeconds: startSeconds + 8,
+      })),
+    },
+  ]);
+  assert.equal(round.advance('waiting', 0), true);
+  assert.equal(round.startAudio(1, 2), false);
+  assert.equal(round.startAudio(1, 0), true);
+  assert.equal(round.startAudio(1, 0), true);
+  assert.equal(round.view().clipIndex, 1);
+  assert.equal(round.startAudio(1, 2), false);
+  assert.equal(round.startAudio(1, 1), true);
+  assert.equal(round.view().phase, 'audio-ready');
+  assert.equal(
+    round.submit('first', 1, 'Фрагмент 2\nФрагмент 3\nФрагмент 1'),
+    false,
+  );
+  assert.equal(round.startAudio(1, 2), true);
+  const opened = round.view('first');
+  assert.equal(opened.phase, 'answering');
+  assert.equal(opened.deadline - opened.serverTime, 30_000);
+  assert.deepEqual(opened.choices, ['Фрагмент 1', 'Фрагмент 2', 'Фрагмент 3']);
+  assert.equal('songTitle' in opened, false);
+  assert.equal(
+    round.submit('first', 1, 'Фрагмент 2\nФрагмент 2\nФрагмент 1'),
+    false,
+  );
+  assert.equal(
+    round.submit('first', 1, 'Фрагмент 2\nФрагмент 3\nФрагмент 1'),
+    true,
+  );
+  assert.equal(
+    round.submit('second', 1, 'Фрагмент 1\nФрагмент 2\nФрагмент 3'),
+    true,
+  );
+  const revealed = round.view();
+  assert.equal(revealed.phase, 'revealed');
+  assert.equal(revealed.songTitle, 'Зимняя песня');
+  assert.equal(players.get('first')?.score, 1);
+  assert.equal(players.get('second')?.score, 0);
+});
+
+test('song chronology shuffles recordings, hides years, and scores only the chronological order', () => {
+  const recordings = ['Ранняя — Артист', 'Средняя — Группа', 'Поздняя — Дуэт'];
+  const timeline = [2003, 2012, 2023].map((year, index) => ({
+    songId: String(index),
+    year,
+  }));
+  const question = {
+    kind: 'song-timeline',
+    line: 'Расставьте песни',
+    answer: recordings.join('\n'),
+    timeline,
+  } as const;
+  assert.deepEqual(planTeamTurns([question, question], 2), { turns: [1, 2] });
+  const { round, players } = setup([question]);
+  assert.equal(round.advance('waiting', 0), true);
+  const opened = round.view('first');
+  assert.equal(opened.phase, 'answering');
+  assert.equal('timeline' in opened, false);
+  assert.deepEqual(new Set(opened.choices), new Set(recordings));
+  assert.notDeepEqual(opened.choices, recordings);
+  assert.equal(
+    round.submit(
+      'first',
+      1,
+      [recordings[0], recordings[0], recordings[2]].join('\n'),
+    ),
+    false,
+  );
+  assert.equal(round.submit('first', 1, recordings.join('\n')), true);
+  assert.equal(
+    round.submit('second', 1, [...recordings].reverse().join('\n')),
+    true,
+  );
+  const revealed = round.view();
+  assert.equal(revealed.phase, 'revealed');
+  assert.deepEqual(
+    revealed.timeline,
+    timeline.map(({ year }, index) => ({ recording: recordings[index], year })),
+  );
+  assert.equal(players.get('first')?.score, 1);
+  assert.equal(players.get('second')?.score, 0);
+});
+
+test('a shared-trait question publishes the songs and reveals its explanation after the answer', () => {
+  const songGroup = [
+    { title: 'Песня А', artist: 'Первый исполнитель' },
+    { title: 'Песня Б', artist: 'Второй исполнитель' },
+    { title: 'Песня В', artist: 'Третий исполнитель' },
+  ];
+  const answer = 'Один год выпуска';
+  const explanation = 'Каждая запись выпущена в 2020 году.';
+  const { round, players } = setup([
+    {
+      kind: 'song-common',
+      line: 'Выберите общий признак',
+      answer,
+      choices: [answer, 'Один исполнитель', 'Один альбом'],
+      songGroup,
+      explanation,
+    },
+  ]);
+  assert.equal(round.advance('waiting', 0), true);
+  const opened = round.view('first');
+  assert.equal(opened.phase, 'answering');
+  assert.deepEqual(opened.songGroup, songGroup);
+  assert.equal('explanation' in opened || 'answer' in opened, false);
+  assert.equal(round.submit('first', 1, 'Другой ответ'), false);
+  assert.equal(round.submit('first', 1, answer), true);
+  assert.equal(round.submit('second', 1, 'Один альбом'), true);
+  const revealed = round.view();
+  assert.equal(revealed.phase, 'revealed');
+  assert.equal(revealed.explanation, explanation);
+  assert.equal(players.get('first')?.score, 1);
+  assert.equal(players.get('second')?.score, 0);
+});
+
+test('artist matching hides solutions, rejects reuse, and awards one point per correct pair', () => {
+  const artistPairs = [
+    { title: 'Песня А', artist: 'Первый' },
+    { title: 'Песня Б', artist: 'Второй' },
+    { title: 'Песня В', artist: 'Третий' },
+  ];
+  const { round, players } = setup([
+    {
+      kind: 'artist-match',
+      line: 'Сопоставьте песни',
+      answer: '',
+      artistPairs,
+    },
+  ]);
+  assert.equal(round.advance('waiting', 0), true);
+  const opened = round.view('first');
+  assert.equal(opened.phase, 'answering');
+  assert.equal('artistPairs' in opened, false);
+  assert.deepEqual(
+    opened.artistMatch?.titles,
+    artistPairs.map(({ title }) => title),
+  );
+  assert.notDeepEqual(
+    opened.artistMatch?.artists,
+    artistPairs.map(({ artist }) => artist),
+  );
+  assert.equal(round.submit('first', 1, '0,0,1'), false);
+  assert.equal(round.submit('first', 1, '0,1,3'), false);
+  const correct = artistPairs.map(({ artist }) =>
+    opened.artistMatch?.artists.indexOf(artist),
+  );
+  assert.equal(round.submit('first', 1, correct.join(',')), true);
+  assert.equal(
+    round.submit('second', 1, [correct[0], correct[2], correct[1]].join(',')),
+    true,
+  );
+  const revealed = round.view();
+  assert.equal(revealed.phase, 'revealed');
+  assert.deepEqual(revealed.artistPairs, artistPairs);
+  assert.equal(players.get('first')?.score, 3);
+  assert.equal(players.get('second')?.score, 1);
+});
+
+test('next-line choices open immediately and score only the matching line', async () => {
+  const game = {
+    title: 'Проверка продолжения',
+    category: 'Тест',
+    durationSeconds: 30,
+    questions: [
+      {
+        kind: 'next-line',
+        line: 'Первый фрагмент для теста.',
+        answer: 'Верное продолжение',
+        choices: ['Верное продолжение', 'Другой вариант', 'Третий вариант'],
+      },
+    ],
+  };
+  const draft = await validateGame(game);
+  const question = draft.questions[0];
+  assert.ok(question.choices);
+  assert.equal(question.line, game.questions[0].line);
+  assert.equal(question.audioAssetId, undefined);
+  for (const invalid of [
+    { line: ' ' },
+    { choices: ['Первая строка', 'Вторая строка', 'Третья строка'] },
+    { choices: [question.answer, question.answer, 'Третья строка'] },
+  ]) {
+    await assert.rejects(
+      validateGame({ ...game, questions: [{ ...question, ...invalid }] }),
+    );
+  }
+
+  const { round, players } = setup(draft.questions);
+  assert.equal(round.advance('waiting', 0), true);
+  const host = round.view();
+  const player = round.view('first');
+  assert.equal(host.phase, 'answering');
+  assert.equal(player.phase, 'answering');
+  assert.equal(player.deadline - player.serverTime, 30_000);
+  assert.deepEqual(new Set(host.choices), new Set(question.choices));
+  assert.deepEqual(player.choices, host.choices);
+  assert.equal('answer' in player, false);
+  assert.equal(round.submit('first', 1, 'Строка вне списка'), false);
+  assert.equal(round.submit('first', 1, question.answer), true);
+  const wrongChoice = question.choices.find(
+    (choice) => choice !== question.answer,
+  );
+  assert.ok(wrongChoice);
+  assert.equal(round.submit('second', 1, wrongChoice), true);
+  const result = round.view('first');
+  assert.equal(result.phase, 'revealed');
+  assert.equal(result.answer, question.answer);
+  assert.equal(result.points, 1);
+  assert.equal(players.get('second')?.score, 0);
+});
+
+test('odd-line questions preserve the verse order and only score the extra line', async () => {
+  const verse = ['Первая строка', 'Вторая строка', 'Третья строка'];
+  const extra = 'Строка из другого куплета';
+  const game = {
+    title: 'Проверка лишней строки',
+    category: 'Тест',
+    durationSeconds: 30,
+    questions: [
+      { kind: 'odd-line', answer: extra, choices: [...verse, extra] },
+    ],
+  };
+  const draft = await validateGame(game);
+  for (const choices of [
+    verse,
+    [...verse, verse[1]],
+    [...verse, extra, 'Пятая строка'],
+  ]) {
+    await assert.rejects(
+      validateGame({ ...game, questions: [{ ...game.questions[0], choices }] }),
+    );
+  }
+  const { round, players } = setup(draft.questions);
+  assert.equal(round.advance('waiting', 0), true);
+  const active = round.view('first');
+  assert.equal(active.phase, 'answering');
+  assert.equal(active.choices?.length, 4);
+  assert.deepEqual(
+    active.choices?.filter((choice) => choice !== extra),
+    verse,
+  );
+  assert.equal('answer' in active, false);
+  assert.equal(round.submit('first', 1, 'Нет среди вариантов'), false);
+  assert.equal(round.submit('first', 1, extra), true);
+  assert.equal(round.submit('second', 1, verse[0]), true);
+  const revealed = round.view('first');
+  assert.equal(revealed.phase, 'revealed');
+  assert.equal(revealed.answer, extra);
   assert.equal(players.get('first')?.score, 1);
   assert.equal(players.get('second')?.score, 0);
 });
@@ -426,28 +815,289 @@ test('emoji answers score 2 before the public hint and 1 from the hint deadline'
   assert.equal(players.get('first')?.score, 2);
 });
 
+test('song paraphrases can be copied and reveal their hint and scores at the correct times', async () => {
+  const game = gamePresets.find(({ id }) => id === 'new-year-paraphrases');
+  assert.ok(game);
+  const draft = await validateGame({ ...game });
+  const question = draft.questions[0];
+  assert.ok(question.hint);
+  for (const invalid of [
+    { line: '' },
+    { hint: '' },
+    { hint: 'а'.repeat(161) },
+  ]) {
+    await assert.rejects(
+      validateGame({ ...game, questions: [{ ...question, ...invalid }] }),
+      /нужен пересказ/,
+    );
+  }
+
+  const { round, players, tick } = setup(draft.questions);
+  assert.equal(round.advance('waiting', 0), true);
+  tick(14_999);
+  for (const view of [round.view(), round.view('first')]) {
+    assert.equal(view.phase, 'answering');
+    assert.equal(view.kind, 'song-paraphrase');
+    assert.equal(view.line, question.line);
+    assert.equal(view.hasHint, true);
+    assert.equal(view.hint, undefined);
+    assert.equal('answer' in view, false);
+  }
+  assert.equal(round.submit('first', 1, '5 минут'), true);
+  tick(1);
+  for (const view of [round.view(), round.view('second')]) {
+    assert.equal(view.phase, 'answering');
+    assert.equal(view.hint, question.hint);
+    assert.equal('answer' in view, false);
+  }
+  assert.equal(round.submit('second', 1, 'Пять минут!'), true);
+  const result = round.view();
+  assert.equal(result.phase, 'revealed');
+  assert.equal(result.answer, question.answer);
+  assert.equal(players.get('first')?.score, 2);
+  assert.equal(players.get('second')?.score, 1);
+});
+
+test('a lyric clue hides the next line until halfway through the timer', async () => {
+  const question = {
+    kind: 'guess-song-line',
+    line: 'Первая строка для проверки',
+    hint: 'Следующая строка для проверки',
+    answer: 'Зимняя песня',
+    alternatives: ['Песня о зиме'],
+  };
+  const game = {
+    title: 'Проверка подсказки',
+    category: 'Тест',
+    durationSeconds: 30,
+  };
+  const draft = await validateGame({ ...game, questions: [question] });
+  for (const invalid of [
+    { line: '' },
+    { line: 'Первая\nВторая' },
+    { hint: 'а'.repeat(161) },
+  ]) {
+    await assert.rejects(
+      validateGame({ ...game, questions: [{ ...question, ...invalid }] }),
+    );
+  }
+  const withoutHint = await validateGame({
+    ...game,
+    questions: [{ ...question, hint: '' }],
+  });
+  assert.equal(withoutHint.questions[0].hint, undefined);
+  const { round, players, tick } = setup(draft.questions);
+  assert.equal(round.advance('waiting', 0), true);
+  tick(14_999);
+  const firstView = round.view('first');
+  assert.equal(firstView.phase, 'answering');
+  assert.equal(firstView.hint, undefined);
+  assert.equal('answer' in firstView, false);
+  assert.equal(round.submit('first', 1, 'Песня о зиме'), true);
+  tick(1);
+  const secondView = round.view('second');
+  assert.equal(secondView.phase, 'answering');
+  assert.equal(secondView.hint, question.hint);
+  assert.equal(round.submit('second', 1, 'Зимняя песня!'), true);
+  assert.equal(round.view().phase, 'revealed');
+  assert.equal(players.get('first')?.score, 2);
+  assert.equal(players.get('second')?.score, 1);
+});
+
+test('three clues open at timer thirds and lock the points at submission', async () => {
+  const question = {
+    kind: 'three-clues',
+    line: 'Первая подсказка для теста',
+    hint: 'Вторая подсказка для теста',
+    finalHint: 'Третья подсказка для теста',
+    answer: 'Зимняя песня',
+  };
+  const game = {
+    title: 'Проверка трёх подсказок',
+    category: 'Тест',
+    durationSeconds: 30,
+  };
+  const draft = await validateGame({ ...game, questions: [question] });
+  for (const invalid of [
+    { finalHint: '' },
+    { hint: question.line },
+    { finalHint: 'а'.repeat(161) },
+  ]) {
+    await assert.rejects(
+      validateGame({ ...game, questions: [{ ...question, ...invalid }] }),
+    );
+  }
+  const { round, players, tick } = setup(draft.questions);
+  players.set('third', { number: 3, name: 'Ника', score: 0 });
+  assert.equal(round.advance('waiting', 0), true);
+  tick(9_999);
+  const firstView = round.view('first');
+  assert.equal(firstView.phase, 'answering');
+  assert.equal(firstView.line, question.line);
+  assert.equal(firstView.hint, undefined);
+  assert.equal(firstView.finalHint, undefined);
+  assert.equal('answer' in firstView, false);
+  assert.equal(round.submit('first', 1, question.answer), true);
+  tick(1);
+  const secondView = round.view('second');
+  assert.equal(secondView.phase, 'answering');
+  assert.equal(secondView.hint, question.hint);
+  assert.equal(secondView.finalHint, undefined);
+  tick(9_999);
+  assert.equal(round.submit('second', 1, question.answer), true);
+  tick(1);
+  const thirdView = round.view('third');
+  assert.equal(thirdView.phase, 'answering');
+  assert.equal(thirdView.hint, question.hint);
+  assert.equal(thirdView.finalHint, question.finalHint);
+  assert.equal(round.submit('third', 1, question.answer), true);
+  assert.equal(round.view().phase, 'revealed');
+  assert.deepEqual(
+    [...players.values()].map(({ score }) => score),
+    [3, 2, 1],
+  );
+});
+
+test('humming rotates the performer and only shares the title and artist with that player', () => {
+  const first = {
+    kind: 'hum-song',
+    line: 'Угадайте песню по мелодии.',
+    answer: 'Первая песня',
+    songArtist: 'Первый исполнитель',
+  } as const;
+  const second = {
+    ...first,
+    answer: 'Вторая песня',
+    songArtist: 'Второй исполнитель',
+  };
+  assert.deepEqual(planTeamTurns([first, second], 2), { turns: [1, 2] });
+  const { round, players } = setup([first, second]);
+  assert.equal(round.advance('waiting', 0), true);
+  const humming = round.view('first');
+  const guessing = round.view('second');
+  assert.equal(humming.phase, 'answering');
+  assert.equal(guessing.phase, 'answering');
+  assert.equal(humming.songToAct, first.answer);
+  assert.equal(humming.artistToAct, first.songArtist);
+  assert.equal('songToAct' in guessing || 'artistToAct' in guessing, false);
+  assert.equal('songToAct' in round.view(), false);
+  assert.equal(round.submit('first', 1, first.answer), false);
+  assert.equal(round.submit('second', 1, first.answer), true);
+  assert.equal(players.get('second')?.score, 1);
+  assert.equal(round.advance('revealed', 1), true);
+  const nextPerformer = round.view('second');
+  assert.equal(nextPerformer.phase, 'answering');
+  assert.equal(nextPerformer.songToAct, second.answer);
+  assert.equal(nextPerformer.artistToAct, second.songArtist);
+});
+
+test('pantomime changes the active team each turn and asks the other team to perform', () => {
+  const players = new Map<string, Player>([
+    ['first', { number: 1, name: 'Лена', score: 0, team: 1 }],
+    ['second', { number: 2, name: 'Саша', score: 0, team: 2 }],
+    ['third', { number: 3, name: 'Ника', score: 0, team: 1 }],
+  ]);
+  const questions = [
+    { kind: 'pantomime', line: 'Показывают песню', answer: 'Первое название' },
+    { kind: 'pantomime', line: 'Показывают песню', answer: 'Второе название' },
+  ] as const;
+  const round = createVoiceRound(players, questions, () => 1_000, 30, 2);
+  assert.equal(round.advance('waiting', 0), true);
+  const firstTurn = round.view('second');
+  assert.equal(firstTurn.phase, 'answering');
+  assert.equal(firstTurn.activeTeam, 1);
+  assert.equal(firstTurn.performerName, 'Саша');
+  assert.equal(firstTurn.songToAct, questions[0].answer);
+  assert.equal(round.submit('third', 1, questions[0].answer), true);
+  assert.equal(round.view().phase, 'revealed');
+  assert.equal(round.advance('revealed', 1), true);
+  const secondTurn = round.view('second');
+  assert.equal(secondTurn.phase, 'answering');
+  assert.equal(secondTurn.activeTeam, 2);
+  assert.equal(secondTurn.performerName, 'Ника');
+  assert.equal(secondTurn.songToAct, undefined);
+  assert.equal(round.submit('second', 2, questions[1].answer), true);
+  assert.equal(round.view().phase, 'revealed');
+});
+
+test('word search gives one point per distinct title and keeps partial scores at the deadline', () => {
+  const { round, players, tick } = setup([
+    {
+      kind: 'word-search',
+      line: 'Найди песни',
+      answer: 'Зимняя песня\nСнежинка',
+    },
+  ]);
+  assert.equal(round.advance('waiting', 0), true);
+  const started = round.view('first');
+  assert.equal(started.phase, 'answering');
+  assert.equal('answer' in started, false);
+  assert.ok(started.wordSearch);
+  const { cells } = started.wordSearch;
+  assert.equal(cells.length, 100);
+  assert.deepEqual(round.view('second').phase, 'answering');
+  function pathFor(title: string) {
+    const letters = [...wordSearchTitle(title)];
+    function visit(path: number[]): number[] | undefined {
+      if (path.length === letters.length) return path;
+      const last = path.at(-1);
+      for (const [index, letter] of cells.entries()) {
+        if (
+          letter !== letters[path.length] ||
+          path.includes(index) ||
+          (last !== undefined && !areWordSearchNeighbors(last, index))
+        )
+          continue;
+        const found = visit([...path, index]);
+        if (found) return found;
+      }
+    }
+    const found = visit([]);
+    assert.ok(found, title);
+    return found.join(',');
+  }
+  assert.equal(round.submit('first', 1, '0,99'), false);
+  const firstWord = pathFor('Зимняя песня');
+  const secondWord = pathFor('Снежинка');
+  assert.equal(round.submit('first', 1, firstWord), true);
+  assert.equal(round.submit('first', 1, firstWord), true);
+  assert.equal(players.get('first')?.score, 1);
+  const other = round.view('second');
+  assert.equal(other.phase, 'answering');
+  assert.deepEqual(other.wordSearch?.found, []);
+  assert.equal(round.submit('first', 1, secondWord), true);
+  assert.equal(round.submit('second', 1, secondWord), true);
+  assert.equal(round.view().phase, 'answering');
+  tick(30_000);
+  const revealed = round.view('second');
+  assert.equal(revealed.phase, 'revealed');
+  assert.equal(revealed.points, 1);
+  assert.equal(players.get('first')?.score, 2);
+  assert.equal(players.get('second')?.score, 1);
+});
+
 test('all submissions close the question and award each point once', () => {
   const { round, players } = setup();
   assert.equal(round.advance('waiting', 0), true);
-  assert.equal(round.submit('first', 1, ' КУРАНТЫ. '), true);
+  assert.equal(round.submit('first', 1, ' МИНУТ. '), true);
   assert.equal('answer' in round.view('first'), false);
   assert.equal(players.get('first')?.score, 0);
   assert.equal(round.submit('first', 1, 'ошибка'), true);
   assert.equal(round.submit('second', 1, 'ветер'), true);
   assertResult(round, 'first', true);
   assertResult(round, 'second', false);
-  assert.equal(round.submit('first', 1, 'куранты'), true);
+  assert.equal(round.submit('first', 1, 'минут'), true);
   assert.equal(players.get('first')?.score, 1);
   assert.equal(players.get('second')?.score, 0);
 
   assert.equal(round.advance('revealed', 1), true);
   assert.equal(round.advance('revealed', 1), false);
-  assert.equal(round.submit('first', 1, 'куранты'), false);
+  assert.equal(round.submit('first', 1, 'минут'), false);
   assert.equal(round.submit('first', 2, 'елка'), true);
   assert.equal(round.submit('second', 2, 'ёлка!'), true);
   assert.equal(round.advance('revealed', 2), true);
-  assert.equal(round.submit('first', 3, 'фейерверк!'), true);
-  assert.equal(round.submit('second', 3, 'салют'), true);
+  assert.equal(round.submit('first', 3, 'звенит!'), true);
+  assert.equal(round.submit('second', 3, 'Звенит'), true);
   assertResult(round, 'first', true);
   assertResult(round, 'second', true);
   assert.equal(players.get('first')?.score, 3);
@@ -461,11 +1111,11 @@ test('deadline rejects late answers and late joiners wait for the next question'
   const lateJoin = round.view('third');
   assert.ok(lateJoin.phase === 'answering');
   assert.equal(lateJoin.eligible, false);
-  assert.equal(round.submit('third', 1, 'куранты'), false);
+  assert.equal(round.submit('third', 1, 'минут'), false);
   tick(29_999);
-  assert.equal(round.submit('first', 1, 'куранты'), true);
+  assert.equal(round.submit('first', 1, 'минут'), true);
   tick(1);
-  assert.equal(round.submit('second', 1, 'куранты'), false);
+  assert.equal(round.submit('second', 1, 'минут'), false);
   assert.equal(round.view('second').phase, 'revealed');
   assert.equal(players.get('first')?.score, 1);
   assert.equal(players.get('second')?.score, 0);
@@ -478,4 +1128,470 @@ test('deadline rejects late answers and late joiners wait for the next question'
   tick(30_000);
   assert.equal(round.advance('revealed', 3), true);
   assert.equal(round.view().phase, 'finished');
+});
+
+test('karaoke relay hands off mid-clip and only awards the two singers once', () => {
+  const song = {
+    kind: 'karaoke-relay',
+    line: 'Пойте по очереди.',
+    answer: 'Зимняя песня',
+    audioStartSeconds: 30,
+    audioEndSeconds: 54,
+  } as const;
+  const { round, players, tick } = setup([song, song]);
+  const second = players.get('second')!;
+  players.delete('second');
+  assert.equal(round.advance('waiting', 0), false);
+  players.set('second', second);
+  players.set('third', { number: 3, name: 'Ника', score: 0 });
+
+  assert.equal(round.advance('waiting', 0), true);
+  assert.deepEqual(round.view().relay?.singers, ['Лена', 'Саша']);
+  assert.equal(round.view('first').relay?.yourTurn, 0);
+  assert.equal(round.view('second').relay?.yourTurn, 1);
+  assert.equal(round.view('third').relay?.yourTurn, undefined);
+  assert.equal(round.startAudio(1), true);
+  assert.equal(round.submit('first', 1, 'Зимняя песня'), false);
+  assert.equal(round.scorePerformance(1, true), false);
+  tick(11_999);
+  assert.equal(round.view().relay?.active, 0);
+  tick(1);
+  assert.equal(round.view().relay?.active, 1);
+  tick(12_000);
+  assert.equal(round.view().phase, 'revealed');
+  assert.equal(round.advance('revealed', 1), false);
+  assert.equal(round.scorePerformance(1, true), true);
+  assert.equal(round.scorePerformance(1, true), false);
+  assert.deepEqual(
+    [...players.values()].map(({ score }) => score),
+    [1, 1, 0],
+  );
+  assert.equal(round.advance('revealed', 1), true);
+  assert.deepEqual(round.view().relay?.singers, ['Саша', 'Ника']);
+  assert.equal(round.skipAudio(2), true);
+  assert.equal(round.view().relay?.awarded, false);
+  assert.equal(round.scorePerformance(2, true), false);
+  assert.equal(round.advance('revealed', 2), true);
+});
+
+test('sing and freeze keeps the same performer through silence and scores only after playback', () => {
+  const song = {
+    kind: 'sing-freeze',
+    line: 'Пойте под запись.',
+    answer: 'Зимняя песня',
+    audioStartSeconds: 38,
+    audioEndSeconds: 62,
+  } as const;
+  const { round, players, tick } = setup([song, song]);
+  assert.equal(round.advance('waiting', 0), true);
+  assert.equal(round.view('first').freeze?.isSinger, true);
+  assert.equal(round.view('second').freeze?.isSinger, false);
+  assert.equal(round.startAudio(1), true);
+  assert.equal(round.view().freeze?.stage, 'sing');
+  tick(7_999);
+  assert.equal(round.view().freeze?.stage, 'sing');
+  tick(1);
+  assert.equal(round.view('first').freeze?.stage, 'silent');
+  assert.equal(round.view('first').freeze?.isSinger, true);
+  assert.equal(round.submit('first', 1, song.answer), false);
+  assert.equal(round.scorePerformance(1, true), false);
+  tick(8_000);
+  assert.equal(round.view().freeze?.stage, 'resume');
+  tick(8_000);
+  assert.equal(round.view().phase, 'revealed');
+  assert.equal(round.advance('revealed', 1), false);
+  assert.equal(round.scorePerformance(1, true), true);
+  assert.equal(round.scorePerformance(1, true), false);
+  assert.deepEqual(
+    [...players.values()].map(({ score }) => score),
+    [1, 0],
+  );
+  assert.equal(round.advance('revealed', 1), true);
+  assert.equal(round.view('second').freeze?.isSinger, true);
+  assert.equal(round.skipAudio(2), true);
+  assert.equal(round.view().freeze?.awarded, false);
+});
+
+test('emotion rounds open a single vote per spectator and award the singer only for a majority', () => {
+  const song = {
+    kind: 'sing-emotion',
+    line: 'Как колыбельную',
+    answer: 'Зимняя песня',
+    audioStartSeconds: 30,
+    audioEndSeconds: 42,
+  } as const;
+  const { round, players, tick } = setup([song, song, song]);
+  const second = players.get('second')!;
+  players.delete('second');
+  assert.equal(round.advance('waiting', 0), false);
+  players.set('second', second);
+  players.set('third', { number: 3, name: 'Ника', score: 0 });
+
+  assert.equal(round.advance('waiting', 0), true);
+  assert.equal(round.view('first').emotion?.isSinger, true);
+  assert.equal(round.submit('second', 1, 'Удалось'), false);
+  assert.equal(round.startAudio(1), true);
+  assert.equal(round.submit('first', 1, 'Удалось'), false);
+  assert.equal(round.submit('second', 1, 'Да'), false);
+  assert.equal(round.submit('second', 1, 'Удалось'), true);
+  assert.equal(round.submit('second', 1, 'Не удалось'), true);
+  assert.equal(round.view().emotion?.votes, undefined);
+  assert.equal(round.submit('third', 1, 'Удалось'), true);
+  assert.equal(round.view().phase, 'revealed');
+  assert.deepEqual(round.view().emotion?.votes, { positive: 2, negative: 0 });
+  assert.equal(round.scorePerformance(1, true), false);
+
+  assert.equal(round.advance('revealed', 1), true);
+  assert.equal(round.view('second').emotion?.isSinger, true);
+  assert.equal(round.startAudio(2), true);
+  assert.equal(round.submit('first', 2, 'Удалось'), true);
+  assert.equal(round.submit('third', 2, 'Не удалось'), true);
+  assert.deepEqual(round.view().emotion?.votes, { positive: 1, negative: 1 });
+
+  assert.equal(round.advance('revealed', 2), true);
+  assert.equal(round.startAudio(3), true);
+  tick(30_000);
+  assert.equal(round.submit('first', 3, 'Удалось'), false);
+  assert.deepEqual(round.view().emotion?.votes, { positive: 0, negative: 0 });
+  assert.deepEqual(
+    [...players.values()].map(({ score }) => score),
+    [1, 0, 0],
+  );
+  assert.equal(round.advance('revealed', 3), true);
+});
+
+test('creative lines stay anonymous in voting and only authors receive points', () => {
+  const song = {
+    kind: 'creative-line',
+    line: 'Напиши пожелание.',
+    answer: 'Зимняя песня',
+    audioStartSeconds: 30,
+    audioEndSeconds: 42,
+  } as const;
+  const { round, players, tick } = setup([song, song, song]);
+  const second = players.get('second')!;
+  players.delete('second');
+  assert.equal(round.advance('waiting', 0), false);
+  players.set('second', second);
+  players.set('third', { number: 3, name: 'Ника', score: 0 });
+
+  assert.equal(round.advance('waiting', 0), true);
+  assert.equal(round.submit('first', 1, 'Желаю снега'), false);
+  assert.equal(round.startAudio(1), true);
+  assert.equal(round.submit('first', 1, '  '), false);
+  assert.equal(round.submit('first', 1, 'первая\nвторая'), false);
+  assert.equal(round.submit('first', 1, 'Желаю снега'), true);
+  assert.equal(round.view().creativeLine?.ballot, undefined);
+  assert.equal(round.voteForLine('first', 1, 0), false);
+  assert.equal(round.submit('second', 1, 'Желаю тепла'), true);
+  assert.equal(round.submit('third', 1, 'Желаю веселья'), true);
+
+  const voting = round.view();
+  assert.equal(voting.phase, 'answering');
+  const ballot = voting.creativeLine?.ballot;
+  assert.ok(ballot);
+  const a = ballot.findIndex(({ text }) => text === 'Желаю снега');
+  const b = ballot.findIndex(({ text }) => text === 'Желаю тепла');
+  assert.ok(ballot.every((entry) => Object.keys(entry).join() === 'text'));
+  assert.equal(round.view('first').creativeLine?.ballot?.[a].own, true);
+  assert.equal(voting.answeredCount, 0);
+  assert.equal(round.voteForLine('first', 1, a), false);
+  assert.equal(round.voteForLine('first', 1, b), true);
+  assert.equal(round.voteForLine('second', 1, a), true);
+  assert.equal(round.voteForLine('second', 1, a), true);
+  assert.equal(round.voteForLine('third', 1, a), true);
+  assert.equal(round.view().phase, 'revealed');
+  assert.deepEqual(round.view().creativeLine?.ballot?.[a].result, {
+    author: 'Лена',
+    votes: 2,
+    winner: true,
+  });
+  assert.deepEqual(
+    [...players.values()].map(({ score }) => score),
+    [1, 0, 0],
+  );
+
+  assert.equal(round.advance('revealed', 1), true);
+  assert.equal(round.startAudio(2), true);
+  assert.equal(round.submit('first', 2, 'Одна строчка'), true);
+  tick(30_000);
+  assert.equal(round.view().phase, 'revealed');
+  assert.equal(round.view().creativeLine?.ballot?.length, 1);
+  assert.equal(round.advance('revealed', 2), true);
+  assert.equal(round.startAudio(3), true);
+  assert.equal(round.submit('first', 3, 'Первый вариант'), true);
+  assert.equal(round.submit('second', 3, 'Второй вариант'), true);
+  tick(30_000);
+  assert.equal(round.view().phase, 'answering');
+  assert.equal(round.view().creativeLine?.ballot?.length, 2);
+  tick(20_000);
+  assert.equal(round.view().phase, 'revealed');
+  assert.deepEqual(
+    [...players.values()].map(({ score }) => score),
+    [1, 0, 0],
+  );
+  assert.equal(round.advance('revealed', 3), true);
+});
+
+test('seconds auction accepts one bid per team and advances through the shortest untaken offers', () => {
+  const song = {
+    kind: 'seconds-auction',
+    line: 'За сколько секунд вы узнаете песню?',
+    answer: 'Зимняя песня',
+    alternatives: ['Зимняя'],
+  } as const;
+  const players = new Map<string, Player>([
+    ['one', { name: 'Лена', number: 1, score: 0, team: 1 }],
+    ['two', { name: 'Саша', number: 2, score: 0, team: 2 }],
+    ['three', { name: 'Ника', number: 3, score: 0, team: 3 }],
+    ['four', { name: 'Миша', number: 4, score: 0, team: 1 }],
+  ]);
+  let now = 0;
+  const round = createVoiceRound(players, [song, song], () => now, 15, 3);
+
+  assert.equal(round.advance('waiting', 0), true);
+  assert.equal(round.view().auction?.stage, 'bidding');
+  assert.equal(round.bidForSeconds('two', 1, 4), true);
+  assert.equal(round.bidForSeconds('four', 1, 4), true);
+  assert.equal(round.bidForSeconds('one', 1, 2), false);
+  assert.equal(round.view('one').auction?.ownBid, 4);
+  assert.equal(round.view('three').auction?.current, undefined);
+  assert.equal(round.bidForSeconds('three', 1, 1), false);
+  assert.equal(round.bidForSeconds('three', 1, 2), true);
+  assert.deepEqual(round.view().auction?.current, {
+    attempt: 0,
+    seconds: 2,
+    label: 'Команда 3',
+  });
+  assert.equal(round.submit('three', 1, 'Зимняя', undefined, 0), false);
+  assert.equal(round.startAudio(1, 0), true);
+  assert.equal(round.submit('one', 1, 'Зимняя', undefined, 0), false);
+  assert.equal(round.submit('three', 1, 'Другая песня', undefined, 0), true);
+  assert.deepEqual(round.view().auction?.current, {
+    attempt: 1,
+    seconds: 4,
+    label: 'Команда 2',
+  });
+  assert.equal(round.startAudio(1, 0), false);
+  assert.equal(round.skipAudio(1, 0), false);
+  assert.equal(round.startAudio(1, 1), true);
+  now += 15_000;
+  assert.equal(round.view().phase, 'audio-ready');
+  assert.deepEqual(round.view().auction?.current, {
+    attempt: 2,
+    seconds: 4,
+    label: 'Команда 1',
+  });
+  assert.equal(round.startAudio(1, 2), true);
+  assert.equal(round.submit('one', 1, ' зимняя! ', undefined, 2), true);
+  assert.equal(round.submit('four', 1, 'Зимняя', undefined, 2), false);
+  assert.equal(round.view().phase, 'revealed');
+  assert.equal(round.view().auction?.winner, 'Команда 1');
+  assert.equal(players.get('one')?.score, 1);
+  assert.equal(round.advance('revealed', 1), true);
+  now += 20_000;
+  assert.equal(round.view().phase, 'revealed');
+  assert.equal(round.view().auction?.bidCount, 0);
+  assert.equal(round.advance('revealed', 2), true);
+});
+
+test('music bingo shares team cards and awards the first complete line once', () => {
+  const songs = Array.from({ length: 9 }, (_, index) => ({
+    title: 'Песня ' + (index + 1),
+    artist: 'Исполнитель ' + (index + 1),
+  }));
+  const clips = songs.map((_, index) => ({
+    songId: 'song-' + index,
+    audioAssetId: 'track-' + index,
+    startSeconds: 0,
+    endSeconds: 8,
+  }));
+  const players = new Map<string, Player>([
+    ['one', { name: 'Лена', number: 1, score: 0, team: 1 }],
+    ['two', { name: 'Саша', number: 2, score: 0, team: 2 }],
+    ['three', { name: 'Ника', number: 3, score: 0, team: 1 }],
+  ]);
+  let now = 0;
+  const round = createVoiceRound(
+    players,
+    [
+      {
+        kind: 'music-bingo',
+        line: 'Отмечайте услышанные песни.',
+        answer: '',
+        clips,
+        bingoSongs: songs,
+      },
+    ],
+    () => now,
+    15,
+    2,
+  );
+
+  assert.equal(round.advance('waiting', 0), true);
+  assert.equal(round.view().bingo?.card, undefined);
+  assert.deepEqual(
+    round.view('one').bingo?.card,
+    round.view('three').bingo?.card,
+  );
+  assert.notDeepEqual(
+    round.view('one').bingo?.card,
+    round.view('two').bingo?.card,
+  );
+  assert.equal(round.markBingo('one', 1, 1, 0), false);
+  assert.equal(round.startAudio(1, 2), false);
+
+  const heard = new Set<number>();
+  for (
+    let draw = 1;
+    draw <= 9 && round.view().phase !== 'revealed';
+    draw += 1
+  ) {
+    const source = round.view().clipIndex;
+    assert.ok(source !== undefined);
+    assert.ok(!heard.has(source));
+    heard.add(source);
+    assert.equal(round.startAudio(1, draw), true);
+    assert.equal(round.markBingo('one', 1, draw - 1, 0), false);
+    const card = round.view('one').bingo?.card;
+    assert.ok(card);
+    const match = card.findIndex(({ title }) => title === songs[source].title);
+    assert.notEqual(match, -1);
+    assert.equal(round.markBingo('one', 1, draw, match), true);
+    assert.equal(round.markBingo('three', 1, draw, match), false);
+    if (round.view().phase !== 'revealed') {
+      assert.equal(round.view('three').bingo?.card?.[match].marked, true);
+      now += 15_000;
+    }
+  }
+  assert.equal(round.view().phase, 'revealed');
+  assert.equal(round.view().bingo?.winner, 'Команда 1');
+  assert.deepEqual(
+    [...players.values()].map(({ score }) => score),
+    [1, 0, 0],
+  );
+  assert.equal(
+    round.view('three').bingo?.card?.filter(({ winning }) => winning).length,
+    3,
+  );
+  assert.equal(round.advance('revealed', 1), true);
+});
+
+test('topic blitz keeps suggestions private until review and scores each accepted song once', () => {
+  const song = {
+    kind: 'topic-blitz',
+    line: 'Песни о зиме',
+    answer: '',
+    blitzExamples: [{ title: 'Зима', artist: 'Исполнитель' }],
+  } as const;
+  const players = new Map<string, Player>([
+    ['one', { name: 'Лена', number: 1, score: 0, team: 1 }],
+    ['two', { name: 'Саша', number: 2, score: 0, team: 2 }],
+    ['three', { name: 'Ника', number: 3, score: 0, team: 1 }],
+  ]);
+  let now = 0;
+  const round = createVoiceRound(players, [song, song], () => now, 60, 2);
+  assert.equal(round.advance('waiting', 0), true);
+  assert.equal(round.submit('one', 1, 'Зима'), true);
+  assert.equal(round.submit('three', 1, ' зима! '), false);
+  assert.equal(round.submit('three', 1, 'Снег кружится'), true);
+  assert.equal(round.submit('two', 1, 'Зима'), true);
+  assert.equal(round.submit('one', 1, '   '), false);
+
+  assert.equal(round.view().blitz?.total, 3);
+  assert.equal(round.view().blitz?.entries.length, 0);
+  assert.equal(round.view('one').blitz?.entries.length, 2);
+  assert.equal(round.view('two').blitz?.entries.length, 1);
+  assert.equal(round.view('two').blitz?.examples, undefined);
+  assert.equal(round.reviewBlitz(1, 1, true), false);
+  now += 60_000;
+  assert.equal(round.view().phase, 'revealed');
+  assert.equal(round.submit('one', 1, 'Вьюга'), false);
+  assert.equal(round.view().blitz?.examples?.[0].title, 'Зима');
+  assert.equal(round.view().blitz?.pending, 3);
+  assert.equal(round.advance('revealed', 1), false);
+  assert.equal(round.reviewBlitz(1, 1, true), true);
+  assert.equal(round.reviewBlitz(1, 1, true), false);
+  assert.equal(round.reviewBlitz(1, 2, true), true);
+  assert.equal(round.reviewBlitz(1, 3, false), true);
+  assert.deepEqual(
+    [...players.values()].map(({ score }) => score),
+    [1, 0, 1],
+  );
+  assert.equal(round.advance('revealed', 1), true);
+  assert.equal(round.view().blitz?.total, 0);
+  assert.equal(round.reviewBlitz(1, 1, true), false);
+});
+
+test('hall answers hide anonymous counts until guesses close and accept tied leaders', () => {
+  const song = {
+    kind: 'hall-answer',
+    line: 'Какую песню вы бы выбрали?',
+    answer: '',
+    hallSongs: [
+      { title: 'Вариант A', artist: 'Первый исполнитель' },
+      { title: 'Вариант B', artist: 'Второй исполнитель' },
+      { title: 'Вариант C', artist: 'Третий исполнитель' },
+    ],
+  } as const;
+  const players = new Map<string, Player>([
+    ['one', { name: 'Лена', number: 1, score: 0, team: 1 }],
+    ['two', { name: 'Саша', number: 2, score: 0, team: 2 }],
+    ['three', { name: 'Ника', number: 3, score: 0, team: 1 }],
+  ]);
+  let now = 0;
+  const round = createVoiceRound(
+    players,
+    [song, { ...song, hallVoteCounts: [9, 3, 5] }, song],
+    () => now,
+    20,
+    2,
+  );
+  assert.equal(round.advance('waiting', 0), true);
+  assert.equal(round.view().hall?.stage, 'survey');
+  assert.equal(round.chooseHallAnswer('one', 1, 'guess', 0), false);
+  assert.equal(round.chooseHallAnswer('one', 1, 'survey', 0), true);
+  assert.equal(round.chooseHallAnswer('one', 1, 'survey', 1), false);
+  assert.equal(round.view().hall?.ownChoice, undefined);
+  assert.equal(round.view('two').hall?.ownChoice, undefined);
+  assert.equal(round.chooseHallAnswer('two', 1, 'survey', 2), true);
+  assert.equal(round.chooseHallAnswer('three', 1, 'survey', 1), true);
+  assert.equal(round.view().hall?.stage, 'guess');
+  assert.equal(round.view().hall?.results, undefined);
+  assert.equal(round.chooseHallAnswer('three', 1, 'survey', 0), false);
+  assert.equal(round.chooseHallAnswer('three', 1, 'guess', 1), true);
+  assert.equal(round.chooseHallAnswer('one', 1, 'guess', 0), false);
+  assert.equal(round.chooseHallAnswer('two', 1, 'guess', 2), true);
+  assert.deepEqual(round.view().hall?.results, {
+    votes: [1, 1, 1],
+    leaders: [0, 1, 2],
+  });
+  assert.equal(round.view().phase, 'revealed');
+  assert.deepEqual(
+    [...players.values()].map(({ score }) => score),
+    [0, 1, 1],
+  );
+
+  assert.equal(round.advance('revealed', 1), true);
+  assert.equal(round.view().hall?.stage, 'guess');
+  assert.equal(round.view().hall?.results, undefined);
+  assert.equal(round.chooseHallAnswer('one', 2, 'guess', 0), true);
+  now += 20_000;
+  assert.equal(round.view().phase, 'revealed');
+  assert.deepEqual(round.view().hall?.results, {
+    votes: [9, 3, 5],
+    leaders: [0],
+  });
+
+  assert.equal(round.advance('revealed', 2), true);
+  now += 20_000;
+  assert.equal(round.view().phase, 'revealed');
+  assert.deepEqual(round.view().hall?.results, {
+    votes: [0, 0, 0],
+    leaders: [],
+  });
+  assert.deepEqual(
+    [...players.values()].map(({ score }) => score),
+    [1, 1, 1],
+  );
 });

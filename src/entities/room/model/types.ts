@@ -1,5 +1,17 @@
+import type { HallAnswerView } from '../../../../shared/game/hall-answer';
+import type { TopicBlitzView } from '../../../../shared/game/topic-blitz';
+import type { MusicBingoView } from '../../../../shared/game/music-bingo';
+import type { SecondsAuctionView } from '../../../../shared/game/seconds-auction';
+import type { CreativeLineView } from '../../../../shared/game/creative-line';
 import type { QuestionKind } from '../../../../shared/game/question-kind';
+import type { SingFreezeStage } from '../../../../shared/game/song-clip';
 import type { SongSection } from '../../../../shared/game/song-section';
+import type { WordSearchProgress } from '../../../../shared/game/word-search';
+import type {
+  ArtistMatchBoard,
+  ArtistPair,
+} from '../../../../shared/game/artist-match';
+import type { TimelineEntry } from '../../../../shared/game/song-timeline';
 
 export interface Player {
   number: number;
@@ -14,6 +26,7 @@ interface BaseRound {
   total: number;
   kind?: QuestionKind;
   introStep?: number;
+  clipIndex?: number;
   roundNumber?: number;
   roundCount?: number;
   roundQuestion?: number;
@@ -22,6 +35,36 @@ interface BaseRound {
   songSection?: SongSection;
   activeTeam?: number;
   volumeDurationMs?: number;
+  creativeLine?: CreativeLineView;
+  auction?: SecondsAuctionView;
+  bingo?: MusicBingoView;
+  blitz?: TopicBlitzView;
+  hall?: HallAnswerView;
+  hallNeedsAudience?: true;
+  emotion?: {
+    singer: string;
+    isSinger: boolean;
+    song: string;
+    artist?: string;
+    votes?: { positive: number; negative: number };
+  };
+  freeze?: {
+    singer: string;
+    isSinger: boolean;
+    stage: SingFreezeStage;
+    awarded?: boolean;
+    song: string;
+    artist?: string;
+  };
+  relay?: {
+    singers: [string, string];
+    active: 0 | 1;
+    handoffAt?: number;
+    yourTurn?: 0 | 1;
+    awarded?: boolean;
+    song: string;
+    artist?: string;
+  };
 }
 
 interface ActiveQuestion extends BaseRound {
@@ -33,15 +76,27 @@ interface ActiveQuestion extends BaseRound {
   answeredCount: number;
   participantCount: number;
   hint?: string;
+  finalHint?: string;
+  imageId?: string;
+  wordSearch?: WordSearchProgress;
+  performerName?: string;
+  isPerformer?: true;
   hasHint?: boolean;
   choices?: readonly string[];
+  songGroup?: readonly ArtistPair[];
   volumeHeldMs?: number;
 }
 
 export type Round =
   | (BaseRound & { phase: 'waiting' | 'finished' })
   | (BaseRound & { phase: 'audio-ready'; line: string })
-  | (ActiveQuestion & { phase: 'answering'; localDeadline: number })
+  | (ActiveQuestion & {
+      phase: 'answering';
+      localDeadline: number;
+      songToAct?: string;
+      artistToAct?: string;
+      artistMatch?: ArtistMatchBoard;
+    })
   | (ActiveQuestion & {
       phase: 'revealed';
       answer: string;
@@ -51,6 +106,13 @@ export type Round =
       wrongWordIndex?: number;
       wordFound?: boolean;
       replacementCorrect?: boolean;
+      recordingArtists?: readonly [string, string];
+      songTitle?: string;
+      releaseYear?: number;
+      explanation?: string;
+      songArtist?: string;
+      timeline?: readonly TimelineEntry[];
+      artistPairs?: readonly ArtistPair[];
     });
 
 export interface HostRoom {
