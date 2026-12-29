@@ -27,10 +27,30 @@ export function createKaraokeGaps(
   start?: number,
   end?: number,
 ) {
-  const lines = parseKaraokeLines(script, kind);
-  if (!lines || start === undefined || end === undefined) {
+  const parsedLines = parseKaraokeLines(script, kind);
+  if (!parsedLines || start === undefined || end === undefined) {
     return;
   }
+  const markedLines = parsedLines.map((line) =>
+    line.some(({ answer }) => answer !== undefined),
+  );
+  // Keep a playable target in short or sparsely marked scripts.
+  let nextTargetLine = Math.min(
+    markedLines.lastIndexOf(true),
+    1 + Math.floor(Math.random() * 2),
+  );
+  const lines = parsedLines.map((line, index) => {
+    if (index >= nextTargetLine && markedLines[index]) {
+      nextTargetLine = index + 1 + Math.floor(Math.random() * 3);
+      return line;
+    }
+    return line.map(({ at, originalText }) => ({
+      at,
+      text: originalText,
+      gap: false,
+      answer: undefined,
+    }));
+  });
   const cues = lines.flatMap((line, index) =>
     line.map(({ at, text, answer }) => ({
       at,

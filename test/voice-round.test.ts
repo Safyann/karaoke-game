@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { createKaraokeGaps } from '../server/services/karaoke-gaps.ts';
 import { createVoiceRound } from '../server/services/voice-round.ts';
 import type { Player } from '../server/services/voice-round.ts';
 import {
@@ -756,11 +757,12 @@ test('ready scenarios last 30, 45 and 60 minutes with 3 teams and 5 tasks per ro
   }
 });
 
-test('karaoke hides gap words and counts each recognized gap once in the shared round', () => {
+test('karaoke hides gap words and counts each recognized gap once in the shared round', (context) => {
+  context.mock.method(Math, 'random', () => 0);
   const { round, players, tick } = setup([
     {
       kind: 'karaoke-gaps',
-      line: '[0]Мы [1]*поём\n[4]Над [5]*рекой',
+      line: '[0]Раз\n[1]Мы [2]*поём\n[4]Над [5]*рекой',
       answer: '',
       audioStartSeconds: 0,
       audioEndSeconds: 6,
@@ -774,14 +776,14 @@ test('karaoke hides gap words and counts each recognized gap once in the shared 
   assert.equal(ready.line, '');
   assert.deepEqual(
     ready.karaokeGaps?.lines.flat().map(({ text }) => text),
-    ['Мы', '___', 'Над', '___'],
+    ['Раз', 'Мы', '___', 'Над', '___'],
   );
   assert.equal(round.startAudio(1), true);
-  tick(1_000);
+  tick(2_000);
   assert.equal(round.submitKaraokeTranscript(1, 'Мы поем рекой'), true);
   assert.equal(round.submitKaraokeTranscript(1, 'поём'), true);
   assert.equal(round.view().karaokeGaps?.hits, 1);
-  tick(5_500);
+  tick(4_500);
   assert.equal(round.submitKaraokeTranscript(1, 'над рекой'), true);
   tick(2_500);
   const result = round.view();
@@ -793,11 +795,12 @@ test('karaoke hides gap words and counts each recognized gap once in the shared 
   assert.equal(round.view().karaokeGaps?.hits, 2);
 });
 
-test('karaoke substitution shows the changed words and counts only the correct replacements', () => {
+test('karaoke substitution shows the changed words and counts only the correct replacements', (context) => {
+  context.mock.method(Math, 'random', () => 0);
   const { round, players, tick } = setup([
     {
       kind: 'karaoke-substitution',
-      line: '[0]Мы [1]рисуем=поём\n[4]Над [5]горой=рекой.',
+      line: '[0]Раз\n[1]Мы [2]рисуем=поём\n[4]Над [5]горой=рекой.',
       answer: '',
       audioStartSeconds: 0,
       audioEndSeconds: 6,
@@ -809,6 +812,7 @@ test('karaoke substitution shows the changed words and counts only the correct r
   assert.deepEqual(
     ready.karaokeGaps?.lines.flat().map(({ text, gap }) => [text, gap]),
     [
+      ['Раз', false],
       ['Мы', false],
       ['рисуем', false],
       ['Над', false],
@@ -817,19 +821,68 @@ test('karaoke substitution shows the changed words and counts only the correct r
   );
   assert.doesNotMatch(JSON.stringify(ready), /поём|рекой/u);
   assert.equal(round.startAudio(1), true);
-  tick(1_000);
+  tick(2_000);
   assert.equal(round.submitKaraokeTranscript(1, 'мы рисуем'), true);
   assert.equal(round.view().karaokeGaps?.hits, 0);
   assert.equal(round.submitKaraokeTranscript(1, 'мы поем'), true);
   assert.equal(round.submitKaraokeTranscript(1, 'поем'), true);
   assert.equal(round.view().karaokeGaps?.hits, 1);
-  tick(4_000);
+  tick(3_000);
   assert.equal(round.submitKaraokeTranscript(1, 'над рекой'), true);
   tick(4_000);
   const result = round.view();
   assert.equal(result.phase, 'revealed');
   assert.equal(result.karaokeGaps?.hits, 2);
   assert.equal(result.karaokeGaps?.total, 2);
+});
+
+test('karaoke restores original words on intro and skipped lines in both modes', (context) => {
+  const words = [
+    'Раз',
+    'Два',
+    'Три',
+    'Четыре',
+    'Пять',
+    'Шесть',
+    'Семь',
+    'Восемь',
+    'Девять',
+  ];
+  for (const [kind, mark, prompt] of [
+    ['karaoke-gaps', '*', '___'],
+    ['karaoke-substitution', 'Подмена=', 'Подмена!'],
+  ] as const) {
+    const draws = [0.9, 0, 0.5, 0.9, 0];
+    context.mock.method(Math, 'random', () => draws.shift() ?? 0);
+    const script = words
+      .map((word, index) => `[${index}]${mark}${word}!`)
+      .join('\n');
+    const karaoke = createKaraokeGaps(kind, script, 0, 9);
+    assert.ok(karaoke);
+    const { lines, total } = karaoke.view();
+    assert.deepEqual(
+      lines.map(([word]) => word.text),
+      [
+        'Раз!',
+        'Два!',
+        prompt,
+        prompt,
+        'Пять!',
+        prompt,
+        'Семь!',
+        'Восемь!',
+        prompt,
+      ],
+    );
+    assert.equal(total, 4);
+    karaoke.countTranscript('Раз', 0);
+    karaoke.countTranscript('Пять', 4_000);
+    assert.equal(karaoke.view().hits, 0);
+    karaoke.startAttempt();
+    karaoke.reset();
+    assert.deepEqual(karaoke.view().lines, lines);
+    context.mock.restoreAll();
+  }
 });
 
 test('karaoke scores the marked position when the answer also appears elsewhere in the phrase', () => {

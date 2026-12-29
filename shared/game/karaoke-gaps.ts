@@ -20,6 +20,7 @@ export interface KaraokeWord {
 
 interface KaraokeCue extends KaraokeWord {
   answer?: string;
+  originalText: string;
 }
 
 export interface KaraokeGapsView {
@@ -76,6 +77,7 @@ export function parseKaraokeLines(script: string, kind: KaraokeQuestionKind) {
         text: gap ? '___' : word + punctuation,
         gap,
         answer: gap ? word : replacement,
+        originalText: (replacement ?? word) + punctuation,
       });
     }
     lines.push(words);

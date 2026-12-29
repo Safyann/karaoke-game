@@ -987,7 +987,7 @@ test('a saved karaoke game links its backing track and shares the host microphon
       questions: [
         {
           kind: 'karaoke-gaps',
-          line: '[0]*Фонарь\n[2]Светит [3]*ярко.',
+          line: '[0]*Фонарь\n[0.1]*ярко.',
           songId: song.id,
           audioStartSeconds: 0,
           audioEndSeconds: 4,
@@ -1024,7 +1024,7 @@ test('a saved karaoke game links its backing track and shares the host microphon
   const response = await post(path + '/karaoke-transcript', {
     roundId,
     question: 1,
-    transcript: 'Фонарь',
+    transcript: 'ярко',
   });
   assert.deepEqual(await response.json(), { accepted: true });
   const playerId = 'c'.repeat(32);
@@ -1038,9 +1038,10 @@ test('a saved karaoke game links its backing track and shares the host microphon
     player: { score: number };
   };
   assert.equal(state.round.karaokeGaps.hits, 1);
-  assert.equal(state.round.karaokeGaps.total, 2);
+  assert.equal(state.round.karaokeGaps.total, 1);
   assert.equal(state.player.score, 0);
-  assert.doesNotMatch(JSON.stringify(state.round), /Фонарь|ярко/iu);
+  assert.match(JSON.stringify(state.round), /Фонарь/u);
+  assert.doesNotMatch(JSON.stringify(state.round), /ярко/iu);
 
   const reloaded = (await (await fetch(origin + path)).json()) as {
     round: { phase: string; karaokeGaps: { attempt: number } };
@@ -1063,7 +1064,7 @@ test('a saved karaoke game links its backing track and shares the host microphon
     roundId,
     question: 1,
     attempt: 2,
-    transcript: 'Фонарь',
+    transcript: 'ярко',
   });
   assert.deepEqual(await preview.json(), { accepted: true });
 });
