@@ -16,6 +16,7 @@ export {
   readHostRoom,
   readPlayerRoom,
   restoreSession,
+  restartKaraoke,
   sendVolumeLevel,
   submitAnswer,
 } from './api/room';

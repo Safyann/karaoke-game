@@ -9,6 +9,7 @@ import type { TestContext } from 'node:test';
 import QRCode from 'qrcode';
 import type { PublicHost } from '../server/middlewares/access.ts';
 import { readPublicHost } from '../server/middlewares/access.ts';
+import { encodeSongUpload } from '../shared/game/song-upload.ts';
 
 const temporaryGames = await mkdtemp(join(tmpdir(), 'karaoke-test-games-'));
 process.env.KARAOKE_GAMES_DIR = temporaryGames;
@@ -187,6 +188,15 @@ test('public host sessions protect controls and use the canonical origin for gue
     round: { id: string };
   };
   const roomPath = `/api/rooms/${code}`;
+  const hostRoomPath = roomPath + '?view=host';
+  const hostSnapshot = await fetch(origin + hostRoomPath, {
+    headers: { Cookie: cookie },
+  });
+  assert.equal(hostSnapshot.status, 200);
+  assert.equal(
+    ((await hostSnapshot.json()) as { round: typeof round }).round.id,
+    round.id,
+  );
 
   const settings = await fetch(origin + '/api/host', {
     headers: { Cookie: cookie },
@@ -265,6 +275,14 @@ test('public host sessions protect controls and use the canonical origin for gue
     200,
   );
   assert.equal((await hostPost('/api/host/logout', {}, cookie)).status, 303);
+  const expiredSnapshot = await fetch(origin + hostRoomPath, {
+    headers: { Cookie: cookie },
+  });
+  assert.equal(expiredSnapshot.status, 401);
+  assert.deepEqual(await expiredSnapshot.json(), {
+    error: 'Войдите как ведущий.',
+  });
+  assert.deepEqual(await (await fetch(origin + roomPath)).json(), { code });
   assert.equal(
     (await fetch(origin + '/api/host', { headers: { Cookie: cookie } })).status,
     403,
@@ -312,6 +330,50 @@ test('public host configuration requires an HTTPS origin and a password together
       /KARAOKE_PUBLIC_ORIGIN/,
     );
   }
+});
+
+test('song uploads respect the configured limit including multipart overhead', async (context) => {
+  const previous = process.env.KARAOKE_MAX_SONG_UPLOAD_BYTES;
+  process.env.KARAOKE_MAX_SONG_UPLOAD_BYTES = '1024';
+  let origin;
+  try {
+    origin = await openServer(context);
+  } finally {
+    if (previous === undefined) {
+      delete process.env.KARAOKE_MAX_SONG_UPLOAD_BYTES;
+    } else {
+      process.env.KARAOKE_MAX_SONG_UPLOAD_BYTES = previous;
+    }
+  }
+  const path = origin + '/api/library';
+  const library = await fetch(path);
+  assert.equal(library.headers.get('x-max-song-upload-bytes'), '1024');
+
+  const form = new FormData();
+  form.set('title', 'Файл для проверки загрузки');
+  form.set('backing', new File([new Uint8Array(1024)], 'fixture.wav'));
+  await assert.rejects(encodeSongUpload(form, 1024), /Лимит загрузки/);
+  const rejected = await fetch(path, {
+    method: 'POST',
+    headers: { Origin: origin },
+    body: form,
+  });
+  assert.equal(rejected.status, 413);
+
+  form.set('backing', new File([new Uint8Array(32)], 'fixture.wav'));
+  const { body, contentType } = await encodeSongUpload(form, 1024);
+  const accepted = await fetch(path, {
+    method: 'POST',
+    headers: { Origin: origin, 'Content-Type': contentType },
+    body,
+  });
+  assert.equal(accepted.status, 201);
+  const song = (await accepted.json()) as {
+    title: string;
+    assets: { name: string }[];
+  };
+  assert.equal(song.title, form.get('title'));
+  assert.equal(song.assets[0].name, 'fixture.wav');
 });
 
 test('the intro finale replaces the last round only when the library fills it', async (context) => {
@@ -647,6 +709,48 @@ test('picture questions publish the clue image and keep its answer hidden', asyn
   assert.equal(result.round.answer, answer);
 });
 
+test('concurrent edits from the same game revision leave only the winning edit on disk', async (context) => {
+  const origin = await openServer(context);
+  const draft = {
+    title: 'Версии игры',
+    category: 'Тест',
+    durationSeconds: 30,
+    questions: [{ line: 'Пробный ___', answer: 'ответ' }],
+  };
+  const created = await postAt(origin)('/api/games', draft);
+  assert.equal(created.status, 201);
+  const { id, revision } = (await created.json()) as {
+    id: string;
+    revision: number;
+  };
+  const updates = await Promise.all(
+    ['Версия из первой вкладки', 'Версия из второй вкладки'].map((title) =>
+      fetch(origin + '/api/games/' + id, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ...draft, title, revision }),
+      }),
+    ),
+  );
+  assert.deepEqual(updates.map(({ status }) => status).sort(), [200, 409]);
+  const [winner, loser] = updates[0].ok ? updates : [...updates].reverse();
+  const saved = (await winner.json()) as {
+    id: string;
+    title: string;
+    revision: number;
+  };
+  assert.equal(saved.id, id);
+  assert.equal(saved.revision, revision + 1);
+  assert.match(((await loser.json()) as { error: string }).error, /изменилась/);
+
+  const listed = await fetch(origin + '/api/games');
+  const { custom } = (await listed.json()) as { custom: (typeof saved)[] };
+  assert.deepEqual(
+    custom.filter((game) => game.id === id),
+    [saved],
+  );
+});
+
 test('reordered lines accept a full permutation over HTTP and score the exact order', async (context) => {
   const solution = [
     'Первая строка состоит из нескольких слов.',
@@ -937,6 +1041,31 @@ test('a saved karaoke game links its backing track and shares the host microphon
   assert.equal(state.round.karaokeGaps.total, 2);
   assert.equal(state.player.score, 0);
   assert.doesNotMatch(JSON.stringify(state.round), /Фонарь|ярко/iu);
+
+  const reloaded = (await (await fetch(origin + path)).json()) as {
+    round: { phase: string; karaokeGaps: { attempt: number } };
+  };
+  assert.equal(reloaded.round.phase, 'answering');
+  const restart = await post(path + '/play-audio', {
+    roundId,
+    question: 1,
+    restartAttempt: reloaded.round.karaokeGaps.attempt,
+  });
+  assert.equal(restart.status, 200);
+  const reset = (await restart.json()) as typeof state & typeof reloaded;
+  assert.equal(reset.round.phase, 'audio-ready');
+  assert.equal(reset.round.karaokeGaps.hits, 0);
+  const started = await post(path + '/play-audio', { roundId, question: 1 });
+  assert.equal(started.status, 200);
+  const secondAttempt = (await started.json()) as typeof reloaded;
+  assert.equal(secondAttempt.round.karaokeGaps.attempt, 2);
+  const preview = await post(path + '/karaoke-transcript', {
+    roundId,
+    question: 1,
+    attempt: 2,
+    transcript: 'Фонарь',
+  });
+  assert.deepEqual(await preview.json(), { accepted: true });
 });
 
 test('the host can credit or reject a text answer over HTTP', async (context) => {

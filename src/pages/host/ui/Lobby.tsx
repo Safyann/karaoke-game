@@ -13,6 +13,7 @@ import {
   judgeAnswer,
   readHostRoom,
   removePlayer,
+  restartKaraoke,
   scorePerformance,
   reviewBlitz,
   useRoomSync,
@@ -209,9 +210,12 @@ export function Lobby({
                 controlRoundAudio(code, room.round, 'play-audio', step),
               )
             }
-            onKaraokeTranscript={async (text) => {
-              await sendKaraokeTranscript(code, room.round, text);
+            onKaraokeTranscript={async (text, attempt) => {
+              await sendKaraokeTranscript(code, room.round, attempt, text);
             }}
+            onRestartKaraoke={(attempt) =>
+              void mutate(() => restartKaraoke(code, room.round, attempt))
+            }
             onSkipAudio={() =>
               void mutate(() =>
                 controlRoundAudio(

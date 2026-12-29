@@ -1,4 +1,5 @@
 import { request } from '../../../shared/api/request';
+import { encodeSongUpload } from '../../../../shared/game/song-upload';
 
 export interface SongAsset {
   id: string;
@@ -17,7 +18,8 @@ export interface Song {
 
 export const loadSongs = (signal: AbortSignal) =>
   request<Song[]>('/api/library', { signal });
-export const saveSong = (form: FormData) =>
-  request<Song>('/api/library', { body: form });
+export async function saveSong(form: FormData, maxUpload: number) {
+  return request<Song>('/api/library', await encodeSongUpload(form, maxUpload));
+}
 export const audioUrl = (songId: string, assetId: string) =>
   `/api/library/${songId}/${assetId}`;

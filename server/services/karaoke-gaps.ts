@@ -9,6 +9,18 @@ import type {
 } from '../../shared/game/karaoke-gaps.ts';
 import { splitWordParts } from '../../shared/game/word-parts.ts';
 
+interface Alignment {
+  score: number;
+  hits: bigint;
+}
+
+function bestAlignment(first: Alignment, second: Alignment): Alignment {
+  if (first.score === second.score) {
+    return { score: first.score, hits: first.hits & second.hits };
+  }
+  return first.score > second.score ? first : second;
+}
+
 export function createKaraokeGaps(
   kind: KaraokeQuestionKind,
   script: string,
@@ -19,42 +31,82 @@ export function createKaraokeGaps(
   if (!lines || start === undefined || end === undefined) {
     return;
   }
-  const targets = lines.flatMap((line, index) =>
-    line.flatMap(({ at, answer }) =>
-      answer === undefined
-        ? []
-        : [
-            {
-              at,
-              answer: normalizeKaraokeWord(answer),
-              lineEnd: lines[index + 1]?.[0].at ?? end,
-            },
-          ],
-    ),
+  const cues = lines.flatMap((line, index) =>
+    line.map(({ at, text, answer }) => ({
+      at,
+      expected: normalizeKaraokeWord(answer ?? splitWordParts(text)[0].text),
+      isTarget: answer !== undefined,
+      expiresAt:
+        (lines[index + 1]?.[0].at ?? end) + karaokeRecognitionGraceMs / 1000,
+    })),
   );
+  const total = cues.filter(({ isTarget }) => isTarget).length;
   const hits = new Set<number>();
+  let attempt = 0;
   const visibleLines = lines.map((line) =>
     line.map(({ at, text, gap }) => ({ at, text, gap })),
   );
   return {
+    get attempt() {
+      return attempt;
+    },
+    startAttempt() {
+      attempt += 1;
+    },
+    reset() {
+      hits.clear();
+    },
     countTranscript(transcript: string, elapsedMs: number) {
       const position = start + elapsedMs / 1000;
       const words = splitWordParts(transcript)
         .filter(({ wordIndex }) => wordIndex !== undefined)
         .map(({ text }) => normalizeKaraokeWord(text));
-      let wordIndex = 0;
-      for (const target of targets) {
-        if (
-          hits.has(target.at) ||
-          position < target.at - 0.3 ||
-          position > target.lineEnd + karaokeRecognitionGraceMs / 1000
-        ) {
-          continue;
+      if (!words.length) {
+        return;
+      }
+
+      const activeCues = cues.filter(
+        ({ at, expiresAt }) => position >= at - 0.3 && position <= expiresAt,
+      );
+      // Final speech results can start or end mid-phrase. Allow a skipped
+      // cue inside the fragment so an omitted word does not shift the score.
+      let previous = Array.from({ length: activeCues.length + 1 }, () => ({
+        score: 0,
+        hits: 0n,
+      }));
+      for (const word of words) {
+        const row = [{ score: previous[0].score - 1, hits: 0n }];
+        for (const [index, cue] of activeCues.entries()) {
+          const beforePair = previous[index];
+          const skippedCue = row[index];
+          const extraWord = previous[index + 1];
+          const matches = word === cue.expected;
+          const wordScore = matches ? 2 : -2;
+          // Use ordinary words to place the fragment. The correct answer
+          // only earns a hit after the placement has been determined.
+          const pair = {
+            score: beforePair.score + (cue.isTarget ? 0 : wordScore),
+            hits:
+              cue.isTarget && matches
+                ? beforePair.hits | (1n << BigInt(index))
+                : beforePair.hits,
+          };
+          row.push(
+            bestAlignment(
+              pair,
+              bestAlignment(
+                { score: skippedCue.score - 1, hits: skippedCue.hits },
+                { score: extraWord.score - 1, hits: extraWord.hits },
+              ),
+            ),
+          );
         }
-        const found = words.indexOf(target.answer, wordIndex);
-        if (found !== -1) {
-          hits.add(target.at);
-          wordIndex = found + 1;
+        previous = row;
+      }
+      const confirmed = previous.reduce(bestAlignment).hits;
+      for (const [index, cue] of activeCues.entries()) {
+        if (confirmed & (1n << BigInt(index))) {
+          hits.add(cue.at);
         }
       }
     },
@@ -64,7 +116,8 @@ export function createKaraokeGaps(
         end,
         lines: visibleLines,
         hits: hits.size,
-        total: targets.length,
+        total,
+        attempt,
       };
     },
   };

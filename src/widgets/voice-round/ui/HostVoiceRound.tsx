@@ -43,7 +43,8 @@ interface HostProps {
   onJudge: (number: number, counted: boolean) => void;
   onPlayback: (step?: number) => void;
   onSkipAudio: () => void;
-  onKaraokeTranscript: (text: string) => Promise<void>;
+  onKaraokeTranscript: (text: string, attempt: number) => Promise<void>;
+  onRestartKaraoke: (attempt: number) => void;
 }
 
 export function HostVoiceRound({
@@ -60,6 +61,7 @@ export function HostVoiceRound({
   onPlayback,
   onSkipAudio,
   onKaraokeTranscript,
+  onRestartKaraoke,
 }: HostProps) {
   const heading = useRef<HTMLHeadingElement>(null);
   const isVolume = round.kind === 'voice-volume';
@@ -138,6 +140,7 @@ export function HostVoiceRound({
           onPlayback={onPlayback}
           onSkipAudio={onSkipAudio}
           onTranscript={onKaraokeTranscript}
+          onRestart={onRestartKaraoke}
         />
         {round.phase === 'revealed' && (
           <Button disabled={busy} onClick={onAdvance}>

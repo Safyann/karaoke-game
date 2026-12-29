@@ -28,6 +28,7 @@ export interface KaraokeGapsView {
   lines: KaraokeWord[][];
   hits: number;
   total: number;
+  attempt: number;
 }
 
 export function normalizeKaraokeWord(word: string) {

@@ -1,5 +1,5 @@
 import type { HallStage } from '../../../../shared/game/hall-answer';
-import { request } from '../../../shared/api/request';
+import { request, RequestError } from '../../../shared/api/request';
 import type {
   HostRoom,
   HostSettings,
@@ -35,7 +35,20 @@ export async function createRoom(presetId?: string) {
 }
 
 export async function readHostRoom(code: string, signal: AbortSignal) {
-  return syncClock(await request<HostRoom>(`/api/rooms/${code}`, { signal }));
+  try {
+    return syncClock(
+      await request<HostRoom>(`/api/rooms/${code}?view=host`, { signal }),
+    );
+  } catch (error) {
+    if (
+      !signal.aborted &&
+      error instanceof RequestError &&
+      error.status === 401
+    ) {
+      window.location.replace('/');
+    }
+    throw error;
+  }
 }
 
 export async function advanceRound(
@@ -65,13 +78,35 @@ export async function controlRoundAudio(
 export async function sendKaraokeTranscript(
   code: string,
   round: Round,
+  attempt: number,
   transcript: string,
 ) {
   return request<{ accepted: boolean }>(
     `/api/rooms/${code}/karaoke-transcript`,
     {
-      body: { roundId: round.id, question: round.question, transcript },
+      body: {
+        roundId: round.id,
+        question: round.question,
+        attempt,
+        transcript,
+      },
     },
+  );
+}
+
+export async function restartKaraoke(
+  code: string,
+  round: Round,
+  attempt: number,
+) {
+  return syncClock(
+    await request<HostRoom>(`/api/rooms/${code}/play-audio`, {
+      body: {
+        roundId: round.id,
+        question: round.question,
+        restartAttempt: attempt,
+      },
+    }),
   );
 }
 

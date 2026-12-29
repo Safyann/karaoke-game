@@ -13,9 +13,11 @@ import styles from './PlayerPage.module.css';
 
 export function JoinedPlayer({
   session,
+  publicGame,
   onReturn,
 }: {
   session: PlayerSession;
+  publicGame: boolean;
   onReturn: () => void;
 }) {
   const read = useCallback(
@@ -30,6 +32,7 @@ export function JoinedPlayer({
   const { snapshot, connectionError, actionError, busy, mutate } = useRoomSync(
     null,
     read,
+    publicGame,
   );
   const team = snapshot?.player.team;
   const score = team

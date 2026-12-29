@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import type { ChangeEvent, SubmitEvent } from 'react';
+import { songUploadLimitLabel } from '../../../../shared/game/song-upload';
 import { newYearPlaylist, saveSong } from '../../../entities/song';
 import type { Song } from '../../../entities/song';
 import { Button, Field } from '../../../shared/ui';
@@ -7,7 +8,13 @@ import styles from './AddSongForm.module.css';
 
 const audioFormats = '.mp3,.wav,.m4a,.aac,.ogg,.opus,.flac,.webm';
 
-export function AddSongForm({ onSaved }: { onSaved: (song: Song) => void }) {
+export function AddSongForm({
+  maxUpload,
+  onSaved,
+}: {
+  maxUpload: number;
+  onSaved: (song: Song) => void;
+}) {
   const [trackId, setTrackId] = useState('');
   const [title, setTitle] = useState('');
   const [artist, setArtist] = useState('');
@@ -59,7 +66,7 @@ export function AddSongForm({ onSaved }: { onSaved: (song: Song) => void }) {
     setBusy(true);
     setMessage('');
     try {
-      const song = await saveSong(data);
+      const song = await saveSong(data, maxUpload);
       form.reset();
       setTrackId('');
       setTitle('');
@@ -163,7 +170,8 @@ export function AddSongForm({ onSaved }: { onSaved: (song: Song) => void }) {
           onChange={(event) => void importLyrics(event)}
         />
         <p>
-          До 100 МБ на песню. Можно сохранить только текст или добавить до 12
+          Лимит загрузки — {songUploadLimitLabel(maxUpload)} на песню с учётом
+          текста и файлов. Можно сохранить только текст или добавить до 12
           отрывков.
         </p>
         <Button type="submit">{busy ? 'Загрузка…' : 'Сохранить песню'}</Button>

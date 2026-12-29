@@ -131,6 +131,10 @@ paths:
       security: [{ PlayerId: [] }, { HostSession: [] }, {}]
       parameters:
         - $ref: '#/components/parameters/OptionalPlayerId'
+        - name: view
+          in: query
+          description: Запрос полного снимка ведущего. Требуется доступ ведущего.
+          schema: { type: string, enum: [host] }
       responses:
         '200':
           description: Снимок для текущей роли
@@ -145,6 +149,11 @@ paths:
                     additionalProperties: false
                     properties:
                       code: { $ref: '#/components/schemas/RoomCode' }
+        '401':
+          description: Для view=host требуется вход ведущего
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
   /api/rooms/{code}/join:
@@ -295,6 +304,7 @@ paths:
                   required: [transcript]
                   properties:
                     transcript: { type: string, minLength: 1, maxLength: 500 }
+                    attempt: { type: integer, minimum: 1, default: 1 }
       responses:
         '200':
           description: Принят ли текст в текущем раунде караоке
@@ -313,14 +323,22 @@ paths:
     parameters: [{ $ref: '#/components/parameters/RoomCode' }]
     post:
       tags: [Управление игрой]
-      summary: Подтвердить воспроизведение аудио
+      summary: Подтвердить воспроизведение или перезапустить караоке
       operationId: playRoundAudio
       security: [{ HostSession: [] }]
       requestBody:
         required: true
         content:
           application/json:
-            schema: { $ref: '#/components/schemas/RoundAudio' }
+            schema:
+              allOf:
+                - $ref: '#/components/schemas/RoundAudio'
+                - type: object
+                  properties:
+                    restartAttempt:
+                      type: integer
+                      minimum: 0
+                      description: Номер текущей попытки караоке. Сбрасывает попадания и возвращает фрагмент в audio-ready.
       responses:
         '200': { $ref: '#/components/responses/HostRoom' }
         '400': { $ref: '#/components/responses/BadRequest' }
@@ -635,6 +653,10 @@ paths:
       responses:
         '200':
           description: Песни от новых к старым
+          headers:
+            X-Max-Song-Upload-Bytes:
+              description: Максимальный размер всего запроса загрузки в байтах
+              schema: { type: integer, minimum: 1 }
           content:
             application/json:
               schema:
@@ -645,7 +667,7 @@ paths:
       tags: [Фонотека]
       summary: Загрузить песню
       operationId: uploadSong
-      description: Передайте хотя бы один аудиофайл или текст. Размер всего запроса до 100 МиБ. Браузер указывает Origin и границу multipart.
+      description: Передайте хотя бы один аудиофайл или текст. Лимит всего запроса возвращает GET /api/library в заголовке X-Max-Song-Upload-Bytes. Браузер указывает Origin и границу multipart.
       security: [{ HostSession: [] }]
       requestBody:
         required: true
@@ -838,12 +860,13 @@ components:
         line: { type: string }
         karaokeGaps:
           type: object
-          required: [start, end, lines, hits, total]
+          required: [start, end, lines, hits, total, attempt]
           properties:
             start: { type: number }
             end: { type: number }
             hits: { type: integer, minimum: 0 }
             total: { type: integer, minimum: 1 }
+            attempt: { type: integer, minimum: 0 }
             lines:
               type: array
               items:

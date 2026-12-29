@@ -607,6 +607,7 @@ export function createVoiceRound(
       audioStartSeconds !== undefined
         ? audioEndSeconds - audioStartSeconds
         : durationSeconds;
+    karaokeGaps?.startAttempt();
     startedAt = now();
     deadline =
       startedAt +
@@ -879,6 +880,22 @@ export function createVoiceRound(
       return true;
     },
 
+    restartKaraoke(question: number, attempt: number) {
+      refreshDeadline();
+      if (
+        !karaokeGaps ||
+        karaokeGaps.attempt !== attempt ||
+        question !== questionIndex + 1 ||
+        (phase !== 'answering' && phase !== 'revealed')
+      ) {
+        return false;
+      }
+      karaokeGaps.reset();
+      deadline = 0;
+      phase = 'audio-ready';
+      return true;
+    },
+
     skipAudio(question: number, step?: number) {
       if (
         phase !== 'audio-ready' ||
@@ -895,11 +912,12 @@ export function createVoiceRound(
       return true;
     },
 
-    submitKaraokeTranscript(question: number, text: string) {
+    submitKaraokeTranscript(question: number, text: string, attempt = 1) {
       const time = now();
       refreshDeadline(time);
       if (
         !karaokeGaps ||
+        karaokeGaps.attempt !== attempt ||
         phase !== 'answering' ||
         question !== questionIndex + 1
       ) {

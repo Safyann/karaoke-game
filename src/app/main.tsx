@@ -12,7 +12,7 @@ const root = document.getElementById('root');
 if (!root) {
   throw new Error('Не найден контейнер приложения.');
 }
-const { page, canSignOut } = root.dataset;
+const { page, canSignOut, publicGame, maxSongUploadBytes } = root.dataset;
 const isLibrary = page === 'library';
 const isEditor = page === 'editor';
 const isHost = page === 'host';
@@ -44,11 +44,11 @@ createRoot(root).render(
       )}
     </header>
     <main className={styles.main}>
-      {isLibrary && <LibraryPage />}
+      {isLibrary && <LibraryPage maxUpload={Number(maxSongUploadBytes)} />}
       {isEditor && <EditorPage />}
       {isHost && <HostPage />}
       {page === 'login' && <HostLoginPage />}
-      {page === 'join' && <PlayerPage />}
+      {page === 'join' && <PlayerPage publicGame={publicGame !== undefined} />}
     </main>
   </div>,
 );

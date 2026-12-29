@@ -14,6 +14,7 @@ import { notFound } from '../middlewares/http.ts';
 export function createLibraryRoutes(
   { protocol, publicOrigin }: RoomNetwork,
   { requireHost }: HostAccess,
+  maxUpload: number,
 ) {
   const routes = Router({ caseSensitive: true, strict: true });
 
@@ -21,7 +22,10 @@ export function createLibraryRoutes(
     '/api/library',
     requireHost('Фонотека доступна с компьютера ведущего.'),
   );
-  routes.get('/api/library', libraryResponse(getSongs));
+  routes.get(
+    '/api/library',
+    libraryResponse((_request, response) => getSongs(response, maxUpload)),
+  );
   routes.post(
     '/api/library',
     (request, response, next) => {
@@ -33,7 +37,9 @@ export function createLibraryRoutes(
         error: 'Откройте форму загрузки из фонотеки.',
       });
     },
-    libraryResponse(uploadSong),
+    libraryResponse((request, response) =>
+      uploadSong(request, response, maxUpload),
+    ),
   );
   routes.get(
     '/api/library/:songId/:assetId',

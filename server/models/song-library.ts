@@ -19,11 +19,29 @@ import { pipeline } from 'node:stream/promises';
 import { fileURLToPath } from 'node:url';
 import { json } from '../helpers/http.ts';
 import { maxSongTitleLength } from '../../shared/game/song-clip.ts';
+import { songUploadLimitLabel } from '../../shared/game/song-upload.ts';
 
 const libraryPath =
   process.env.KARAOKE_LIBRARY_DIR ??
   fileURLToPath(new URL('../../data/library/', import.meta.url));
-const maxUpload = 100 * 1024 * 1024;
+const localUploadLimit = 100 * 1024 * 1024;
+const publicUploadLimit = 10_000_000;
+
+export function readSongUploadLimit(
+  isPublic: boolean,
+  configured = process.env.KARAOKE_MAX_SONG_UPLOAD_BYTES,
+) {
+  if (configured === undefined) {
+    return isPublic ? publicUploadLimit : localUploadLimit;
+  }
+  const bytes = Number(configured);
+  if (!Number.isInteger(bytes) || bytes < 1 || bytes > localUploadLimit) {
+    throw new Error(
+      'KARAOKE_MAX_SONG_UPLOAD_BYTES должен быть целым числом от 1 до 104857600.',
+    );
+  }
+  return bytes;
+}
 const uuid = '[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}';
 export const audioAsset = new RegExp(`^${uuid}\\.[a-z0-9]+$`);
 export const songDirectory = new RegExp(`^${uuid}$`);
@@ -66,7 +84,7 @@ export class LibraryError extends Error {
   }
 }
 
-export async function readUpload(request: IncomingMessage) {
+export async function readUpload(request: IncomingMessage, maxUpload: number) {
   const contentType = request.headers['content-type'];
   if (!contentType?.startsWith('multipart/form-data;')) {
     throw new LibraryError(400, 'Выберите файлы и отправьте форму.');
@@ -74,7 +92,7 @@ export async function readUpload(request: IncomingMessage) {
   if (Number(request.headers['content-length']) > maxUpload) {
     throw new LibraryError(
       413,
-      'Материалы одной песни должны занимать до 100 МБ.',
+      `Запрос на загрузку песни должен занимать до ${songUploadLimitLabel(maxUpload)}.`,
     );
   }
   let size = 0;
@@ -84,7 +102,7 @@ export async function readUpload(request: IncomingMessage) {
     if (size > maxUpload) {
       throw new LibraryError(
         413,
-        'Материалы одной песни должны занимать до 100 МБ.',
+        `Запрос на загрузку песни должен занимать до ${songUploadLimitLabel(maxUpload)}.`,
       );
     }
     chunks.push(chunk);

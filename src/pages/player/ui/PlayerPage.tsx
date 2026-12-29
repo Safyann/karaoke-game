@@ -5,7 +5,7 @@ import { Button, Field } from '../../../shared/ui';
 import styles from './PlayerPage.module.css';
 import { JoinedPlayer } from './JoinedPlayer';
 
-export function PlayerPage() {
+export function PlayerPage({ publicGame }: { publicGame: boolean }) {
   const invitation = new URLSearchParams(location.search).get('room') ?? '';
   const [session, setSession] = useState(() => restoreSession(invitation));
   const [code, setCode] = useState(
@@ -34,7 +34,11 @@ export function PlayerPage() {
   return (
     <section className={session ? styles.joined : styles.panel}>
       {session ? (
-        <JoinedPlayer session={session} onReturn={() => setSession(null)} />
+        <JoinedPlayer
+          session={session}
+          publicGame={publicGame}
+          onReturn={() => setSession(null)}
+        />
       ) : (
         <>
           <h1>Вход в игру</h1>

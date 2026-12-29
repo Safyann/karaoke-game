@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 export function useRoomSync<T>(
   initial: T | null,
   read: (signal: AbortSignal) => Promise<T>,
+  publicPlayer = false,
 ) {
   const [snapshot, setSnapshot] = useState(initial);
   const [connectionError, setConnectionError] = useState('');
@@ -36,7 +37,8 @@ export function useRoomSync<T>(
         }
       }
       if (!controller.signal.aborted) {
-        timer = setTimeout(poll, 750);
+        const delay = publicPlayer ? 3_000 + Math.random() * 500 : 750;
+        timer = setTimeout(poll, delay);
       }
     }
     void poll();
@@ -44,7 +46,7 @@ export function useRoomSync<T>(
       controller.abort();
       clearTimeout(timer);
     };
-  }, [read]);
+  }, [read, publicPlayer]);
 
   async function mutate(action: () => Promise<T>) {
     if (mutationPending.current) {

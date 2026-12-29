@@ -79,6 +79,7 @@ export function KaraokeHost({
   busy,
   onPlayback,
   onSkipAudio,
+  onRestart,
   onTranscript,
 }: {
   round: KaraokeRound;
@@ -86,18 +87,20 @@ export function KaraokeHost({
   busy: boolean;
   onPlayback: () => void;
   onSkipAudio: () => void;
-  onTranscript: (text: string) => Promise<void>;
+  onRestart: (attempt: number) => void;
+  onTranscript: (text: string, attempt: number) => Promise<void>;
 }) {
   const listening = useRef<Recognition | null>(null);
   const phase = useRef(round.phase);
   const send = useRef(onTranscript);
-  const playing = useRef(false);
+  const playbackAttempt = useRef<number | null>(null);
   const keepListening = useRef(false);
   const [micReady, setMicReady] = useState(false);
   const [requesting, setRequesting] = useState(false);
   const [error, setError] = useState('');
   const [deliveryError, setDeliveryError] = useState(false);
   const [playbackPosition, setPlaybackPosition] = useState<number>();
+  const [startedHere, setStartedHere] = useState(false);
 
   useEffect(() => {
     send.current = onTranscript;
@@ -139,7 +142,12 @@ export function KaraokeHost({
       }
     };
     recognition.onresult = ({ resultIndex, results }) => {
-      if (listening.current !== recognition || !playing.current) {
+      const attempt = playbackAttempt.current;
+      if (
+        listening.current !== recognition ||
+        attempt === null ||
+        phase.current !== 'answering'
+      ) {
         return;
       }
       const transcript = Array.from(results)
@@ -150,7 +158,7 @@ export function KaraokeHost({
         .trim()
         .slice(0, 500);
       if (transcript) {
-        void send.current(transcript).then(
+        void send.current(transcript, attempt).then(
           () => setDeliveryError(false),
           () => setDeliveryError(true),
         );
@@ -197,10 +205,27 @@ export function KaraokeHost({
     }
   }
 
+  const ready = round.phase === 'audio-ready';
+  const answering = round.phase === 'answering';
+  const canRestart = (answering && !startedHere) || round.phase === 'revealed';
   return (
     <>
       <KaraokeGapsDisplay round={round} playbackPosition={playbackPosition} />
-      {(round.phase === 'audio-ready' || round.phase === 'answering') && (
+      {canRestart && (
+        <Button
+          disabled={busy}
+          onClick={() => {
+            playbackAttempt.current = null;
+            setStartedHere(false);
+            setPlaybackPosition(undefined);
+            setDeliveryError(false);
+            onRestart(round.karaokeGaps.attempt);
+          }}
+        >
+          Перезапустить караоке
+        </Button>
+      )}
+      {(ready || (answering && startedHere)) && (
         <>
           {round.kind === 'karaoke-substitution' && (
             <p>Пойте строчки с правильными словами.</p>
@@ -219,12 +244,13 @@ export function KaraokeHost({
             src={audioUrl}
             startSeconds={round.karaokeGaps.start}
             endSeconds={round.karaokeGaps.end}
-            ready={round.phase === 'audio-ready'}
+            ready={ready}
             busy={busy || !micReady}
             allowReplay={false}
             playLabel="Начать петь"
             onPlayback={() => {
-              playing.current = true;
+              playbackAttempt.current = round.karaokeGaps.attempt + 1;
+              setStartedHere(true);
               onPlayback();
             }}
             onClipEnd={() => {

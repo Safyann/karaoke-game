@@ -11,6 +11,7 @@ import {
 } from './middlewares/http.ts';
 import type { RoomNetwork } from './controllers/rooms.ts';
 import { createRoomState } from './models/room.ts';
+import { readSongUploadLimit } from './models/song-library.ts';
 import { createDocsRoutes } from './routes/docs.ts';
 import { createGameRoutes } from './routes/games.ts';
 import { createLibraryRoutes } from './routes/library.ts';
@@ -25,15 +26,34 @@ const assetTypes = new Map([
 async function serveClient(
   response: Response,
   page: 'host' | 'join' | 'login' | 'library' | 'editor',
-  canSignOut = false,
+  {
+    canSignOut = false,
+    publicGame = false,
+    maxSongUploadBytes,
+  }: {
+    canSignOut?: boolean;
+    publicGame?: boolean;
+    maxSongUploadBytes?: number;
+  } = {},
 ) {
   const content = await readFile(
     new URL('../dist/index.html', import.meta.url),
     'utf8',
   );
   response.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
-  const attributes = `data-page="${page}"${canSignOut ? ' data-can-sign-out' : ''}`;
-  response.end(content.replace('id="root"', `id="root" ${attributes}`));
+  const attributes = [`data-page="${page}"`];
+  if (canSignOut) {
+    attributes.push('data-can-sign-out');
+  }
+  if (publicGame) {
+    attributes.push('data-public-game');
+  }
+  if (maxSongUploadBytes !== undefined) {
+    attributes.push(`data-max-song-upload-bytes="${maxSongUploadBytes}"`);
+  }
+  response.end(
+    content.replace('id="root"', `id="root" ${attributes.join(' ')}`),
+  );
 }
 
 export function createRequestHandler(
@@ -44,6 +64,7 @@ export function createRequestHandler(
   const roomState = createRoomState();
   const access = createHostAccess(publicHost);
   const roomNetwork = { ...network, publicOrigin: publicHost?.origin };
+  const maxSongUploadBytes = readSongUploadLimit(!!publicHost);
   // Публичный адрес всегда HTTPS: если сервер сам работает по HTTP, перед ним прокси.
   app.set('trust proxy', publicHost && network.protocol === 'http' ? 1 : false);
   app.disable('x-powered-by');
@@ -55,22 +76,28 @@ export function createRequestHandler(
     app.post('/api/host/login', access.login);
     app.post('/api/host/logout', access.logout);
   }
-  app.use(createLibraryRoutes(roomNetwork, access));
+  app.use(createLibraryRoutes(roomNetwork, access, maxSongUploadBytes));
   app.use(createGameRoutes(roomState, access));
   app.use(createRoomRoutes(roomState, roomNetwork, access));
 
   app.get('/favicon.ico', (_request, response) => response.status(204).end());
   app.get('/', (request, response) => {
     if (access.isHost(request)) {
-      return serveClient(response, 'host', !!publicHost);
+      return serveClient(response, 'host', { canSignOut: !!publicHost });
     }
     return serveClient(response, publicHost ? 'login' : 'join');
   });
-  app.get('/join', (_request, response) => serveClient(response, 'join'));
+  app.get('/join', (_request, response) =>
+    serveClient(response, 'join', { publicGame: !!publicHost }),
+  );
   for (const page of ['library', 'editor'] as const) {
     app.get(`/${page}`, (request, response, next) => {
       if (access.isHost(request)) {
-        return serveClient(response, page, !!publicHost);
+        return serveClient(response, page, {
+          canSignOut: !!publicHost,
+          maxSongUploadBytes:
+            page === 'library' ? maxSongUploadBytes : undefined,
+        });
       }
       if (publicHost) {
         return response.redirect('/');

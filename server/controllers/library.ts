@@ -8,12 +8,21 @@ import {
 } from '../models/song-library.ts';
 import { json } from '../helpers/http.ts';
 
-export async function getSongs(_request: Request, response: Response) {
+export async function getSongs(response: Response, maxUpload: number) {
+  response.setHeader('X-Max-Song-Upload-Bytes', maxUpload);
   return json(response, 200, await listSongs());
 }
 
-export async function uploadSong(request: Request, response: Response) {
-  return json(response, 201, await saveSong(await readUpload(request)));
+export async function uploadSong(
+  request: Request,
+  response: Response,
+  maxUpload: number,
+) {
+  return json(
+    response,
+    201,
+    await saveSong(await readUpload(request, maxUpload)),
+  );
 }
 
 export function playAudio(

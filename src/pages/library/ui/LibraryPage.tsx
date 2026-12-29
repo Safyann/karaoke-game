@@ -5,7 +5,7 @@ import { AddSongForm } from '../../../features/add-song';
 import styles from './LibraryPage.module.css';
 import { SongCard } from './SongCard';
 
-export function LibraryPage() {
+export function LibraryPage({ maxUpload }: { maxUpload: number }) {
   const [songs, setSongs] = useState<Song[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -40,6 +40,7 @@ export function LibraryPage() {
     <div className={styles.layout}>
       <h1>Фонотека</h1>
       <AddSongForm
+        maxUpload={maxUpload}
         onSaved={(song) => setSongs((current) => [song, ...current])}
       />
       <section className={styles.songs} aria-labelledby="songs-title">

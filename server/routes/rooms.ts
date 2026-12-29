@@ -42,7 +42,17 @@ export function createRoomRoutes(
   );
   routes.get('/api/host', getHost);
   routes.post('/api/host', openRoom);
-  routes.get(/^\/api\/rooms\/(\d{6})$/, withRoom(getRoom));
+  const requireHostRoom = requireHost('Войдите как ведущий.', 401);
+  routes.get(
+    /^\/api\/rooms\/(\d{6})$/,
+    (request, response, next) => {
+      if (request.query.view === 'host') {
+        return requireHostRoom(request, response, next);
+      }
+      next();
+    },
+    withRoom(getRoom),
+  );
   routes.post(/^\/api\/rooms\/(\d{6})\/join$/, withRoom(joinRoom));
   routes.get(
     /^\/api\/rooms\/(\d{6})\/qr$/,

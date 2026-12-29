@@ -146,6 +146,9 @@ export function createRoomController(
   }
 
   function getRoom(request: Request, response: Response, currentRoom: Room) {
+    if (request.query.view === 'host') {
+      return json(response, 200, roomView(currentRoom));
+    }
     const playerId = request.get('x-player-id');
     const player = playerId ? currentRoom.players.get(playerId) : undefined;
     if (playerId && player) {
@@ -281,9 +284,13 @@ export function roundAction(action: RoundAction, { canManage }: HostAccess) {
       return json(response, 409, { error: 'Игра уже изменилась.' });
     }
     if (action === 'karaoke-transcript') {
-      const { question, transcript } = data;
+      const { question, transcript, attempt } = data;
       if (
         typeof question !== 'number' ||
+        (attempt !== undefined &&
+          (typeof attempt !== 'number' ||
+            !Number.isInteger(attempt) ||
+            attempt < 1)) ||
         typeof transcript !== 'string' ||
         !transcript.trim() ||
         transcript.length > 500
@@ -295,6 +302,7 @@ export function roundAction(action: RoundAction, { canManage }: HostAccess) {
       const accepted = currentRoom.round.submitKaraokeTranscript(
         question,
         transcript,
+        typeof attempt === 'number' ? attempt : undefined,
       );
       return json(response, 200, { accepted });
     }
@@ -333,6 +341,18 @@ export function roundAction(action: RoundAction, { canManage }: HostAccess) {
       });
     }
     if (action === 'play-audio' || action === 'skip-audio') {
+      if (action === 'play-audio' && data.restartAttempt !== undefined) {
+        if (
+          typeof data.question !== 'number' ||
+          typeof data.restartAttempt !== 'number' ||
+          !currentRoom.round.restartKaraoke(data.question, data.restartAttempt)
+        ) {
+          return json(response, 409, {
+            error: 'Это аудиозадание уже изменилось.',
+          });
+        }
+        return json(response, 200, roomView(currentRoom));
+      }
       const handled =
         typeof data.question === 'number' &&
         (action === 'play-audio'
