@@ -3,6 +3,12 @@ import type { GameTheme, QuestionKind } from '../models/game-themes.ts';
 import { isAudioQuestion, roundStarts } from '../models/game-themes.ts';
 import type { GameQuestion } from '../models/game-themes.ts';
 import { wordQuestionPrompt } from '../models/question-phrase.ts';
+import { createKaraokeGaps } from './karaoke-gaps.ts';
+import {
+  isKaraokeQuestion,
+  karaokeRecognitionGraceMs,
+} from '../../shared/game/karaoke-gaps.ts';
+import type { KaraokeGapsView } from '../../shared/game/karaoke-gaps.ts';
 import {
   creativeLineVoteSeconds,
   maxCreativeLineLength,
@@ -118,6 +124,7 @@ interface RoundPosition {
   hall?: HallAnswerView;
   wager?: FinalWagerView;
   hallNeedsAudience?: true;
+  karaokeGaps?: KaraokeGapsView;
   emotion?: {
     singer: string;
     isSinger: boolean;
@@ -238,6 +245,7 @@ export function createVoiceRound(
   let blitz: ReturnType<typeof createTopicBlitz> | undefined;
   let hall: ReturnType<typeof createHallAnswer> | undefined;
   let wager: ReturnType<typeof createFinalWager> | undefined;
+  let karaokeGaps: ReturnType<typeof createKaraokeGaps>;
   let participants = new Set<string>();
   let answers = new Map<string, Submission>();
   let lineBallot: { authorId: string; text: string }[] | undefined;
@@ -295,6 +303,9 @@ export function createVoiceRound(
 
   function reveal() {
     phase = 'revealed';
+    if (karaokeGaps) {
+      return;
+    }
     const {
       answer,
       alternatives = [],
@@ -570,7 +581,7 @@ export function createVoiceRound(
       ([, player]) => !team || player.team === team,
     );
     participants = new Set(answeringPlayers.map(([id]) => id));
-    if (usesPerformanceScore(kind)) {
+    if (usesPerformanceScore(kind) || karaokeGaps) {
       participants.clear();
     }
     if (kind === 'sing-emotion') {
@@ -597,7 +608,10 @@ export function createVoiceRound(
         ? audioEndSeconds - audioStartSeconds
         : durationSeconds;
     startedAt = now();
-    deadline = startedAt + seconds * 1000;
+    deadline =
+      startedAt +
+      seconds * 1000 +
+      (karaokeGaps ? karaokeRecognitionGraceMs : 0);
     phase = 'answering';
   }
 
@@ -628,8 +642,11 @@ export function createVoiceRound(
       if (phase !== expectedPhase || questionIndex + 1 !== expectedQuestion) {
         return false;
       }
+      const nextIndex = nextQuestionIndex();
+      const next = questions[nextIndex];
       if (
-        players.size === 0 ||
+        (players.size === 0 &&
+          (next ? !isKaraokeQuestion(next.kind) : !karaokeGaps)) ||
         (phase === 'revealed' &&
           ((blitz?.pending ?? 0) > 0 ||
             (usesPerformanceScore(questions[questionIndex]?.kind) &&
@@ -638,8 +655,6 @@ export function createVoiceRound(
       ) {
         return false;
       }
-      const nextIndex = nextQuestionIndex();
-      const next = questions[nextIndex];
       if (!next) {
         phase = 'finished';
         return true;
@@ -680,6 +695,14 @@ export function createVoiceRound(
       }
       performanceAwarded = undefined;
       questionIndex = nextIndex;
+      karaokeGaps = isKaraokeQuestion(next.kind)
+        ? createKaraokeGaps(
+            next.kind,
+            next.line,
+            next.audioStartSeconds,
+            next.audioEndSeconds,
+          )
+        : undefined;
       auction = nextAuction;
       wager =
         next.kind === 'final-wager' ? createFinalWager(players) : undefined;
@@ -869,6 +892,20 @@ export function createVoiceRound(
         performanceAwarded = false;
       }
       reveal();
+      return true;
+    },
+
+    submitKaraokeTranscript(question: number, text: string) {
+      const time = now();
+      refreshDeadline(time);
+      if (
+        !karaokeGaps ||
+        phase !== 'answering' ||
+        question !== questionIndex + 1
+      ) {
+        return false;
+      }
+      karaokeGaps.countTranscript(text, time - startedAt);
       return true;
     },
 
@@ -1265,6 +1302,7 @@ export function createVoiceRound(
         roundQuestion: questionIndex < 0 ? 0 : questionIndex - start + 1,
         roundQuestionCount: end - start,
         roundEnd: phase === 'round-ended' || questionIndex + 1 === end,
+        ...(karaokeGaps && { karaokeGaps: karaokeGaps.view() }),
       };
       if (phase === 'round-ended' || phase === 'finished') {
         return { ...position, phase };
@@ -1409,7 +1447,9 @@ export function createVoiceRound(
       if (phase === 'waiting') {
         return { ...state, phase };
       }
-      const prompt = prompts[questionIndex];
+      const prompt = karaokeGaps
+        ? { line: '', wrongWordIndex: undefined }
+        : prompts[questionIndex];
       if (phase === 'audio-ready') {
         return { ...state, phase, line: prompt.line };
       }

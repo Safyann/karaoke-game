@@ -756,6 +756,82 @@ test('ready scenarios last 30, 45 and 60 minutes with 3 teams and 5 tasks per ro
   }
 });
 
+test('karaoke hides gap words and counts each recognized gap once in the shared round', () => {
+  const { round, players, tick } = setup([
+    {
+      kind: 'karaoke-gaps',
+      line: '[0]Мы [1]*поём\n[4]Над [5]*рекой',
+      answer: '',
+      audioStartSeconds: 0,
+      audioEndSeconds: 6,
+    },
+  ]);
+  players.clear();
+  assert.equal(round.advance('waiting', 0), true);
+  assert.equal(round.submitKaraokeTranscript(1, 'поём'), false);
+  const ready = round.view();
+  assert.ok(ready.phase === 'audio-ready');
+  assert.equal(ready.line, '');
+  assert.deepEqual(
+    ready.karaokeGaps?.lines.flat().map(({ text }) => text),
+    ['Мы', '___', 'Над', '___'],
+  );
+  assert.equal(round.startAudio(1), true);
+  tick(1_000);
+  assert.equal(round.submitKaraokeTranscript(1, 'Мы поем рекой'), true);
+  assert.equal(round.submitKaraokeTranscript(1, 'поём'), true);
+  assert.equal(round.view().karaokeGaps?.hits, 1);
+  tick(5_500);
+  assert.equal(round.submitKaraokeTranscript(1, 'над рекой'), true);
+  tick(2_500);
+  const result = round.view();
+  assert.equal(result.phase, 'revealed');
+  assert.equal(result.karaokeGaps?.hits, 2);
+  assert.equal(result.karaokeGaps?.total, 2);
+  assert.equal(round.submitKaraokeTranscript(1, 'поём'), false);
+  assert.equal(round.advance('revealed', 1), true);
+  assert.equal(round.view().karaokeGaps?.hits, 2);
+});
+
+test('karaoke substitution shows the changed words and counts only the correct replacements', () => {
+  const { round, players, tick } = setup([
+    {
+      kind: 'karaoke-substitution',
+      line: '[0]Мы [1]рисуем=поём\n[4]Над [5]горой=рекой.',
+      answer: '',
+      audioStartSeconds: 0,
+      audioEndSeconds: 6,
+    },
+  ]);
+  players.clear();
+  assert.equal(round.advance('waiting', 0), true);
+  const ready = round.view();
+  assert.deepEqual(
+    ready.karaokeGaps?.lines.flat().map(({ text, gap }) => [text, gap]),
+    [
+      ['Мы', false],
+      ['рисуем', false],
+      ['Над', false],
+      ['горой.', false],
+    ],
+  );
+  assert.doesNotMatch(JSON.stringify(ready), /поём|рекой/u);
+  assert.equal(round.startAudio(1), true);
+  tick(1_000);
+  assert.equal(round.submitKaraokeTranscript(1, 'мы рисуем'), true);
+  assert.equal(round.view().karaokeGaps?.hits, 0);
+  assert.equal(round.submitKaraokeTranscript(1, 'мы поем'), true);
+  assert.equal(round.submitKaraokeTranscript(1, 'поем'), true);
+  assert.equal(round.view().karaokeGaps?.hits, 1);
+  tick(4_000);
+  assert.equal(round.submitKaraokeTranscript(1, 'над рекой'), true);
+  tick(4_000);
+  const result = round.view();
+  assert.equal(result.phase, 'revealed');
+  assert.equal(result.karaokeGaps?.hits, 2);
+  assert.equal(result.karaokeGaps?.total, 2);
+});
+
 test('singing waits for backing playback and accepts the missing word or completed line', () => {
   const { round, players } = setup([
     {

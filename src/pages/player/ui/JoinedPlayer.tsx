@@ -41,9 +41,11 @@ export function JoinedPlayer({
   const phase = snapshot?.round.phase;
   const showRoster =
     phase === 'waiting' ||
-    phase === 'finished' ||
+    (phase === 'finished' &&
+      (!snapshot?.round.karaokeGaps || snapshot.round.total > 1)) ||
     phase === 'round-ended' ||
     (phase === 'revealed' &&
+      !snapshot?.round.karaokeGaps &&
       snapshot?.round.roundEnd &&
       !snapshot.round.blitz?.pending);
   return (

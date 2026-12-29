@@ -35,6 +35,7 @@ import { FreezeStatus } from './FreezeStatus';
 import { EmotionStatus } from './EmotionStatus';
 import { RoundTimer } from './RoundTimer';
 import { RecordingTitle } from './RecordingTitle';
+import { KaraokeGapsDisplay } from './KaraokeGaps';
 
 interface PlayerProps {
   round: Round;
@@ -74,6 +75,22 @@ export function PlayerVoiceRound({
   }
   if (round.phase === 'round-ended') {
     return <p role="status">Раунд завершён. Ждём начала следующего.</p>;
+  }
+  if (round.karaokeGaps) {
+    return (
+      <section className={styles.player}>
+        <h1>
+          {round.phase === 'finished' ? 'Игра завершена' : roundTitle(round)}
+        </h1>
+        <KaraokeGapsDisplay
+          key={`${round.id}:${round.question}`}
+          round={{ ...round, karaokeGaps: round.karaokeGaps }}
+        />
+        {round.phase === 'audio-ready' && (
+          <p>Ждём, пока ведущий включит минусовку.</p>
+        )}
+      </section>
+    );
   }
   const choosingWord =
     round.kind === 'word-substitution' &&

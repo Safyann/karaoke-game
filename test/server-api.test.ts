@@ -228,6 +228,20 @@ test('public host sessions protect controls and use the canonical origin for gue
   assert.equal(
     (
       await guestPost(
+        roomPath + '/karaoke-transcript',
+        {
+          roundId: round.id,
+          question: 1,
+          transcript: 'пение',
+        },
+        playerId,
+      )
+    ).status,
+    403,
+  );
+  assert.equal(
+    (
+      await guestPost(
         roomPath + '/finish',
         { roundId: round.id, question: 1, scope: 'game' },
         playerId,
@@ -854,6 +868,75 @@ test('the host can end a round or game early without closing the room or changin
   assert.equal(final.round.phase, 'finished');
   assert.equal(final.round.answer, undefined);
   assert.equal(final.player.score, 2);
+});
+
+test('a saved karaoke game links its backing track and shares the host microphone score', async (context) => {
+  const form = new FormData();
+  form.set('title', 'Минусовка для проверки таймкодов');
+  form.set('backing', new File([new Uint8Array(48)], 'fixture.wav'));
+  const song = await saveSong(form);
+  const game = await saveGame(
+    await validateGame({
+      title: 'Пробный таймкод',
+      category: 'Тест',
+      durationSeconds: 30,
+      questions: [
+        {
+          kind: 'karaoke-gaps',
+          line: '[0]*Фонарь\n[2]Светит [3]*ярко.',
+          songId: song.id,
+          audioStartSeconds: 0,
+          audioEndSeconds: 4,
+        },
+      ],
+    }),
+  );
+  assert.ok(game);
+  const origin = await openServer(context);
+  const post = postAt(origin);
+  const { code } = (await (await post('/api/host', {})).json()) as {
+    code: string;
+  };
+  const path = `/api/rooms/${code}`;
+  const { round } = (await (
+    await post(path + '/theme', { themeId: game.id })
+  ).json()) as { round: { id: string } };
+  const roundId = round.id;
+  const ready = await post(path + '/advance', {
+    roundId,
+    question: 0,
+    phase: 'waiting',
+  });
+  assert.equal(ready.status, 200);
+  assert.match(
+    ((await ready.json()) as { audioUrl: string }).audioUrl,
+    /^\/api\/library\//u,
+  );
+  assert.equal(
+    (await post(path + '/play-audio', { roundId, question: 1 })).status,
+    200,
+  );
+
+  const response = await post(path + '/karaoke-transcript', {
+    roundId,
+    question: 1,
+    transcript: 'Фонарь',
+  });
+  assert.deepEqual(await response.json(), { accepted: true });
+  const playerId = 'c'.repeat(32);
+  await post(path + '/join', { name: 'Зритель', playerId });
+  const playerRoom = await fetch(origin + path, {
+    headers: { 'X-Player-Id': playerId },
+  });
+  assert.equal(playerRoom.status, 200);
+  const state = (await playerRoom.json()) as {
+    round: { karaokeGaps: { hits: number; total: number } };
+    player: { score: number };
+  };
+  assert.equal(state.round.karaokeGaps.hits, 1);
+  assert.equal(state.round.karaokeGaps.total, 2);
+  assert.equal(state.player.score, 0);
+  assert.doesNotMatch(JSON.stringify(state.round), /Фонарь|ярко/iu);
 });
 
 test('the host can credit or reject a text answer over HTTP', async (context) => {

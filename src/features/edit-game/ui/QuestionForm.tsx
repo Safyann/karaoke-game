@@ -24,6 +24,10 @@ import {
 } from '../../../../shared/game/question-kind';
 import { songSectionLabels } from '../../../../shared/game/song-section';
 import {
+  isKaraokeQuestion,
+  maxKaraokeScriptLength,
+} from '../../../../shared/game/karaoke-gaps';
+import {
   maxWordSearchLength,
   maxWordSearchSongs,
   minWordSearchSongs,
@@ -160,14 +164,19 @@ export function QuestionForm({
   const hasChoices = usesAnswerChoices(question.kind);
   const hasTimedHint = supportsTimedHint(question.kind);
   const isSinging = question.kind === 'sing-missing-word';
+  const isKaraoke = isKaraokeQuestion(question.kind);
+  const isKaraokeSubstitution = question.kind === 'karaoke-substitution';
   const isVolume = question.kind === 'voice-volume';
-  const isBacking = question.kind === 'backing-track' || isSinging || isVolume;
+  const isBacking =
+    question.kind === 'backing-track' || isSinging || isVolume || isKaraoke;
   const isChorus = question.kind === 'finish-chorus';
   const isArtist = question.kind === 'guess-artist';
   const isDecade = question.kind === 'guess-decade';
   const isFilm = question.kind === 'guess-film';
   const isVocal = question.kind === 'voice-only';
   const playsClip = answersAfterClip(question.kind) || isPerformance;
+  const showsClipBounds =
+    !hasClipSequence && (isSinging || playsClip || isVolume || isKaraoke);
   const usesRecording = usesSongRecording(question.kind);
   const isAudio = isBacking || usesRecording;
   const isSubstitution = question.kind === 'word-substitution';
@@ -355,6 +364,7 @@ export function QuestionForm({
       kind === 'guess-decade' ||
       kind === 'guess-film' ||
       kind === 'voice-volume' ||
+      isKaraokeQuestion(kind) ||
       kind === 'sing-missing-word'
     ) {
       const needsRecording = usesSongRecording(kind);
@@ -393,7 +403,9 @@ export function QuestionForm({
           ? recordingFiles(selected, needsVocal)[0]?.id
           : undefined,
         answer,
-        ...((kind === 'sing-emotion' || kind === 'creative-line') && {
+        ...((kind === 'sing-emotion' ||
+          kind === 'creative-line' ||
+          isKaraokeQuestion(kind)) && {
           line: '',
         }),
         ...(kind === 'guess-film' && { choices: '' }),
@@ -777,11 +789,45 @@ export function QuestionForm({
           </select>
         </label>
       )}
-      {(!isAudio || isSinging || isChorus || isVolume) && song?.lyrics && (
+      {(!isAudio || isSinging || isChorus || isVolume || isKaraoke) &&
+        song?.lyrics && (
+          <details>
+            <summary>Посмотреть текст песни</summary>
+            <p className={styles.lyrics}>{song.lyrics}</p>
+          </details>
+        )}
+      {isKaraoke && question.karaokeSource && (
         <details>
-          <summary>Посмотреть текст песни</summary>
-          <p className={styles.lyrics}>{song.lyrics}</p>
+          <summary>Текст и ответы прежних заданий</summary>
+          <p className={styles.lyrics}>{question.karaokeSource}</p>
         </details>
+      )}
+      {isKaraoke && (
+        <label className={styles.field}>
+          Строки с таймкодами
+          <textarea
+            rows={5}
+            maxLength={maxKaraokeScriptLength}
+            required
+            value={question.line}
+            onChange={(event) => onChange({ line: event.currentTarget.value })}
+          />
+          <small>
+            Каждая фраза с новой строки. Перед каждым словом поставьте время в
+            секундах от начала минусовки.{' '}
+            {isKaraokeSubstitution ? (
+              <>
+                Запишите подмену как «слово на экране=правильное слово»:{' '}
+                <code>[2.0]Мы [2.4]рисуем=поём [3.0]вместе.</code>
+              </>
+            ) : (
+              <>
+                Отметьте пропуск звёздочкой сразу после времени:{' '}
+                <code>[2.0]Мы [2.4]*поём [3.0]вместе.</code>
+              </>
+            )}
+          </small>
+        </label>
       )}
       {(section || isVolume) && (
         <label className={styles.field} htmlFor={`line-${question.id}`}>
@@ -812,7 +858,7 @@ export function QuestionForm({
       {isRelay && (
         <p>Передача хода происходит на середине выбранного фрагмента.</p>
       )}
-      {!hasClipSequence && (isSinging || playsClip || isVolume) && (
+      {showsClipBounds && (
         <>
           {song && previewAsset && (
             <ClipPreview
@@ -1042,7 +1088,8 @@ export function QuestionForm({
           }
         />
       )}
-      {!isVolume &&
+      {!isKaraoke &&
+        !isVolume &&
         !isPerformance &&
         !isCreativeLine &&
         !isAuction &&
@@ -1085,7 +1132,8 @@ export function QuestionForm({
           }
         />
       )}
-      {!isVolume &&
+      {!isKaraoke &&
+        !isVolume &&
         !isPerformance &&
         !isCreativeLine &&
         !isReordering &&

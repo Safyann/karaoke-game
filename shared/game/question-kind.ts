@@ -1,6 +1,9 @@
+import type { KaraokeQuestionKind } from './karaoke-gaps.ts';
+
 export type QuestionKind =
   | 'missing-word'
   | 'sing-missing-word'
+  | KaraokeQuestionKind
   | 'emoji-song'
   | 'song-paraphrase'
   | 'guess-song-line'

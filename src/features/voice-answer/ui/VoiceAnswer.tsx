@@ -3,30 +3,13 @@ import type { SubmitEvent } from 'react';
 import { maxSungAnswerLength } from '../../../../shared/game/game-limits';
 import { Button, Field } from '../../../shared/ui';
 import styles from './VoiceAnswer.module.css';
-
-interface RecognitionResultEvent {
-  resultIndex: number;
-  results: ArrayLike<ArrayLike<{ transcript: string }>>;
-}
-
-interface Recognition {
-  lang: string;
-  onresult: ((event: RecognitionResultEvent) => void) | null;
-  onerror: ((event: { error: string }) => void) | null;
-  onend: (() => void) | null;
-  start(): void;
-  stop(): void;
-  abort(): void;
-}
+import {
+  createSpeechRecognition,
+  speechRecognitionAvailable,
+} from '../model/speechRecognition';
+import type { Recognition } from '../model/speechRecognition';
 
 type MicrophonePhase = 'idle' | 'listening' | 'finishing';
-
-const speechWindow = window as Window & {
-  SpeechRecognition?: new () => Recognition;
-  webkitSpeechRecognition?: new () => Recognition;
-};
-const SpeechRecognition =
-  speechWindow.SpeechRecognition ?? speechWindow.webkitSpeechRecognition;
 
 export function VoiceAnswer({
   busy,
@@ -41,9 +24,7 @@ export function VoiceAnswer({
   maxLength?: number;
   onAnswer: (answer: string) => void;
 }) {
-  const [useDictation, setUseDictation] = useState(
-    !window.isSecureContext || !SpeechRecognition,
-  );
+  const [useDictation, setUseDictation] = useState(!speechRecognitionAvailable);
   const [microphonePhase, setMicrophonePhase] =
     useState<MicrophonePhase>('idle');
   const [transcript, setTranscript] = useState('');
@@ -66,10 +47,14 @@ export function VoiceAnswer({
   }
 
   function startListening() {
-    if (!SpeechRecognition || active.current) {
+    if (active.current) {
       return;
     }
-    const listening = new SpeechRecognition();
+    const listening = createSpeechRecognition();
+    if (!listening) {
+      switchToDictation();
+      return;
+    }
     active.current = listening;
     let heardWord = false;
     let dictationNeeded = false;

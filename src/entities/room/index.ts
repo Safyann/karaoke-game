@@ -4,6 +4,7 @@ export {
   chooseTheme,
   closeRoom,
   controlRoundAudio,
+  sendKaraokeTranscript,
   finishRoundOrGame,
   judgeAnswer,
   removePlayer,

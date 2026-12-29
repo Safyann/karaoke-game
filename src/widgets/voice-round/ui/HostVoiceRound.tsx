@@ -28,6 +28,7 @@ import { FreezeStatus } from './FreezeStatus';
 import { EmotionStatus } from './EmotionStatus';
 import { RoundTimer } from './RoundTimer';
 import { RecordingTitle } from './RecordingTitle';
+import { KaraokeHost } from './KaraokeGaps';
 
 interface HostProps {
   round: Round;
@@ -42,6 +43,7 @@ interface HostProps {
   onJudge: (number: number, counted: boolean) => void;
   onPlayback: (step?: number) => void;
   onSkipAudio: () => void;
+  onKaraokeTranscript: (text: string) => Promise<void>;
 }
 
 export function HostVoiceRound({
@@ -57,6 +59,7 @@ export function HostVoiceRound({
   onJudge,
   onPlayback,
   onSkipAudio,
+  onKaraokeTranscript,
 }: HostProps) {
   const heading = useRef<HTMLHeadingElement>(null);
   const isVolume = round.kind === 'voice-volume';
@@ -121,6 +124,32 @@ export function HostVoiceRound({
     );
   }
 
+  if (round.karaokeGaps && round.phase !== 'finished') {
+    return (
+      <section className={styles.stage} aria-labelledby="round-title">
+        <h1 id="round-title" ref={heading} tabIndex={-1}>
+          {roundTitle(round)}
+        </h1>
+        <KaraokeHost
+          key={`${round.id}:${round.question}`}
+          round={{ ...round, karaokeGaps: round.karaokeGaps }}
+          audioUrl={audioUrl}
+          busy={busy}
+          onPlayback={onPlayback}
+          onSkipAudio={onSkipAudio}
+          onTranscript={onKaraokeTranscript}
+        />
+        {round.phase === 'revealed' && (
+          <Button disabled={busy} onClick={onAdvance}>
+            {round.question === round.total
+              ? 'Показать итоги'
+              : 'Следующий раунд'}
+          </Button>
+        )}
+      </section>
+    );
+  }
+
   return (
     <section className={styles.stage} aria-labelledby="round-title">
       <header className={styles.heading}>
@@ -129,6 +158,14 @@ export function HostVoiceRound({
         </h1>
         {round.phase !== 'finished' && <span>{roundProgress(round)}</span>}
       </header>
+      {round.phase === 'finished' && round.karaokeGaps && (
+        <p>
+          Попадания:{' '}
+          <strong>
+            {round.karaokeGaps.hits} из {round.karaokeGaps.total}
+          </strong>
+        </p>
+      )}
       {round.phase !== 'finished' && (
         <progress
           className={styles.progress}

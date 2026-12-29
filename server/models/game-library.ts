@@ -42,6 +42,10 @@ import type { GameTheme, GameQuestion } from './game-themes.ts';
 import { getSong, listSongs } from './song-library.ts';
 import { hasGameImage } from './game-images.ts';
 import {
+  isKaraokeQuestion,
+  parseKaraokeLines,
+} from '../../shared/game/karaoke-gaps.ts';
+import {
   maxWordSearchLength,
   maxWordSearchSongs,
   minWordSearchSongs,
@@ -118,6 +122,35 @@ function parseQuestion(value: unknown, index: number): GameQuestion {
   const line = text(value.line);
   const songId = text(value.songId);
   const kind = value.kind ?? 'missing-word';
+  if (isKaraokeQuestion(kind)) {
+    const lines = parseKaraokeLines(line, kind);
+    const { audioStartSeconds, audioEndSeconds } = value;
+    if (
+      !gameId.test(songId) ||
+      !lines ||
+      typeof audioStartSeconds !== 'number' ||
+      !Number.isFinite(audioStartSeconds) ||
+      typeof audioEndSeconds !== 'number' ||
+      !Number.isFinite(audioEndSeconds) ||
+      audioStartSeconds < 0 ||
+      audioEndSeconds <= audioStartSeconds ||
+      audioEndSeconds > maxAudioStartSeconds ||
+      lines[0][0].at < audioStartSeconds ||
+      (lines.at(-1)?.at(-1)?.at ?? Infinity) >= audioEndSeconds
+    ) {
+      throw new GameValidationError(
+        `Проверьте минусовку, границы фрагмента и разметку слов в задании ${index + 1}.`,
+      );
+    }
+    return {
+      kind,
+      line,
+      answer: '',
+      songId,
+      audioStartSeconds,
+      audioEndSeconds,
+    };
+  }
   const songSection = value.songSection;
   const releaseYear = kind === 'guess-decade' ? value.releaseYear : undefined;
   const currentYear = new Date().getFullYear();

@@ -1,4 +1,5 @@
 import type { QuestionKind } from '../../../entities/game';
+import { karaokeQuestionTitles } from '../../../../shared/game/karaoke-gaps';
 import styles from './EditGameForm.module.css';
 
 const formatGroups = [
@@ -10,7 +11,6 @@ const formatGroups = [
       'next-line': 'Следующая строка',
       'reorder-lines': 'Перепутанные строки',
       'odd-line': 'Лишняя строка',
-      'word-substitution': 'Слово-подмена',
       'song-paraphrase': 'Песня своими словами',
       'three-clues': 'Три подсказки',
     },
@@ -33,7 +33,7 @@ const formatGroups = [
   {
     label: 'Пение и выступления',
     options: {
-      'sing-missing-word': 'Пропой пропущенное слово',
+      ...karaokeQuestionTitles,
       'finish-chorus': 'Допой припев',
       'hum-song': 'Напой без слов',
       pantomime: 'Песенная пантомима',
@@ -72,6 +72,12 @@ const formatLabels = new Map(
 );
 
 export function questionKindLabel(kind?: QuestionKind) {
+  if (kind === 'sing-missing-word') {
+    return karaokeQuestionTitles['karaoke-gaps'];
+  }
+  if (kind === 'word-substitution') {
+    return karaokeQuestionTitles['karaoke-substitution'];
+  }
   return kind ? (formatLabels.get(kind) ?? kind) : 'Выберите формат';
 }
 
@@ -100,6 +106,11 @@ export function QuestionKindSelect({
         <option value="" disabled>
           Выберите формат
         </option>
+        {(value === 'sing-missing-word' || value === 'word-substitution') && (
+          <option value={value} hidden>
+            {questionKindLabel(value)}
+          </option>
+        )}
         {formatGroups.map(({ label, options }) => (
           <optgroup key={label} label={label}>
             {Object.entries(options).map(([kind, name]) => (

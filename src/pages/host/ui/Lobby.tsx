@@ -1,12 +1,14 @@
 import { useCallback } from 'react';
 import { maxRoomPlayers } from '../../../../shared/game/teams';
 import { usesLivePerformer } from '../../../../shared/game/question-kind';
+import { isKaraokeQuestion } from '../../../../shared/game/karaoke-gaps';
 import {
   advanceRound,
   chooseTeamCount,
   chooseTheme,
   closeRoom,
   controlRoundAudio,
+  sendKaraokeTranscript,
   finishRoundOrGame,
   judgeAnswer,
   readHostRoom,
@@ -79,6 +81,7 @@ export function Lobby({
     }
   };
   const theme = settings.themes.find(({ id }) => id === room.themeId);
+  const isKaraoke = isKaraokeQuestion(room.round.kind);
   const isRelay = room.round.kind === 'karaoke-relay';
   const needsHallAudience =
     room.round.hallNeedsAudience && room.players.length < 2;
@@ -152,7 +155,8 @@ export function Lobby({
                       : 'Для пантомимы нужны хотя бы два игрока.'}
               </p>
             )}
-            {room.players.length === 0 &&
+            {!isKaraoke &&
+              room.players.length === 0 &&
               !needsRelaySingers &&
               !needsAuctionEntrants &&
               !needsHallAudience &&
@@ -170,7 +174,8 @@ export function Lobby({
                 needsRelaySingers ||
                 needsAuctionEntrants ||
                 needsHallAudience ||
-                room.players.length < Math.max(1, room.teamCount)
+                room.players.length <
+                  (isKaraoke ? room.teamCount : Math.max(1, room.teamCount))
               }
             >
               Начать раунд
@@ -204,6 +209,9 @@ export function Lobby({
                 controlRoundAudio(code, room.round, 'play-audio', step),
               )
             }
+            onKaraokeTranscript={async (text) => {
+              await sendKaraokeTranscript(code, room.round, text);
+            }}
             onSkipAudio={() =>
               void mutate(() =>
                 controlRoundAudio(
@@ -219,9 +227,11 @@ export function Lobby({
         </div>
       )}
       {(room.round.phase === 'waiting' ||
-        room.round.phase === 'finished' ||
+        (room.round.phase === 'finished' &&
+          (!room.round.karaokeGaps || room.round.total > 1)) ||
         room.round.phase === 'round-ended' ||
         (room.round.phase === 'revealed' &&
+          !room.round.karaokeGaps &&
           room.round.roundEnd &&
           !room.round.blitz?.pending)) && (
         <div className={styles.stage}>

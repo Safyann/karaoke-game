@@ -27,6 +27,7 @@ export interface QuestionFields {
   finalHint: string;
   wrongWordIndex?: number;
   songSection?: SongSection;
+  karaokeSource?: string;
 }
 
 export function blankQuestion(): QuestionFields {

@@ -1,4 +1,8 @@
 import type { Round } from '../../../entities/room';
+import {
+  isKaraokeQuestion,
+  karaokeQuestionTitles,
+} from '../../../../shared/game/karaoke-gaps';
 
 export function roundProgress(round: Round) {
   if ((round.roundCount ?? 0) > 1) {
@@ -8,6 +12,9 @@ export function roundProgress(round: Round) {
 }
 
 export function roundTitle(round: Round) {
+  if (isKaraokeQuestion(round.kind)) {
+    return karaokeQuestionTitles[round.kind];
+  }
   if (round.kind === 'intro-song') {
     return 'Угадай по вступлению';
   }

@@ -62,6 +62,19 @@ export async function controlRoundAudio(
   );
 }
 
+export async function sendKaraokeTranscript(
+  code: string,
+  round: Round,
+  transcript: string,
+) {
+  return request<{ accepted: boolean }>(
+    `/api/rooms/${code}/karaoke-transcript`,
+    {
+      body: { roundId: round.id, question: round.question, transcript },
+    },
+  );
+}
+
 export async function finishRoundOrGame(
   code: string,
   { id, question }: Round,

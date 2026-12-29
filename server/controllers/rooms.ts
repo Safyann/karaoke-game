@@ -199,6 +199,7 @@ export function roomNotFound(response: Response) {
 
 type RoundAction =
   | 'advance'
+  | 'karaoke-transcript'
   | 'finish'
   | 'answer'
   | 'volume'
@@ -278,6 +279,24 @@ export function roundAction(action: RoundAction, { canManage }: HostAccess) {
     }
     if (data.roundId !== currentRoom.round.id) {
       return json(response, 409, { error: 'Игра уже изменилась.' });
+    }
+    if (action === 'karaoke-transcript') {
+      const { question, transcript } = data;
+      if (
+        typeof question !== 'number' ||
+        typeof transcript !== 'string' ||
+        !transcript.trim() ||
+        transcript.length > 500
+      ) {
+        return json(response, 400, {
+          error: 'Не удалось прочитать распознанный текст.',
+        });
+      }
+      const accepted = currentRoom.round.submitKaraokeTranscript(
+        question,
+        transcript,
+      );
+      return json(response, 200, { accepted });
     }
     if (action === 'finish') {
       const { scope, question } = data;

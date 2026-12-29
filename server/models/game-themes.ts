@@ -30,6 +30,7 @@ import type { SongClip } from '../../shared/game/song-clip.ts';
 import type { ArtistPair } from '../../shared/game/artist-match.ts';
 import type { TimelineSource } from '../../shared/game/song-timeline.ts';
 import type { SongSection } from '../../shared/game/song-section.ts';
+import { isKaraokeQuestion } from '../../shared/game/karaoke-gaps.ts';
 export type { QuestionKind } from '../../shared/game/question-kind.ts';
 
 export function isAudioQuestion(kind: QuestionKind | undefined) {
@@ -38,6 +39,7 @@ export function isAudioQuestion(kind: QuestionKind | undefined) {
     usesSongRecording(kind) ||
     usesClipSequence(kind) ||
     kind === 'voice-volume' ||
+    isKaraokeQuestion(kind) ||
     kind === 'sing-missing-word'
   );
 }
@@ -96,6 +98,7 @@ export function roundStarts(
     question.kind === 'final-wager' ||
     question.kind === 'finish-chorus' ||
     question.kind === 'voice-volume' ||
+    isKaraokeQuestion(question.kind) ||
     usesStagedPerformance(question.kind) ||
     (separateTeamTurns &&
       (usesLivePerformer(question.kind) ||

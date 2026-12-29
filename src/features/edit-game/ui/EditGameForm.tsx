@@ -10,6 +10,8 @@ import {
   usesClipSequence,
 } from '../../../../shared/game/question-kind';
 import { songSectionLabels } from '../../../../shared/game/song-section';
+import { isKaraokeQuestion } from '../../../../shared/game/karaoke-gaps';
+import type { KaraokeQuestionKind } from '../../../../shared/game/karaoke-gaps';
 import { saveGame, uploadGameImage } from '../../../entities/game';
 import type { SavedGame } from '../../../entities/game';
 import type { Song } from '../../../entities/song';
@@ -19,8 +21,6 @@ import styles from './EditGameForm.module.css';
 import { blankQuestion } from '../model/gameFormFields';
 import { QuestionForm } from './QuestionForm';
 import type { QuestionFields, GameFormFields } from '../model/gameFormFields';
-
-type SongRoundKind = 'sing-missing-word' | 'word-substitution';
 
 interface EditGameFormProps {
   fields: GameFormFields;
@@ -52,8 +52,7 @@ export function EditGameForm({
   const [listStatus, setListStatus] = useState('');
   const songTitles = new Map(songs.map(({ id, title }) => [id, title]));
   const emptyDraft = questions.length === 1 && !questions[0].kind;
-  const canAddSongRound =
-    emptyDraft || questions.length <= maxGameQuestions - 2;
+  const canAddSongRound = emptyDraft || questions.length < maxGameQuestions;
   const entries = questions.flatMap((question, index) => {
     if (
       question.songSection === 'chorus' &&
@@ -95,22 +94,57 @@ export function EditGameForm({
     );
   }
 
-  function addSongRound(kind: SongRoundKind) {
+  function addSongRound(kind: KaraokeQuestionKind) {
     if (!canAddSongRound) {
       return;
     }
-    const verse: QuestionFields = {
+    insertQuestions(
+      [{ ...blankQuestion(), kind, audioStartSeconds: 0 }],
+      emptyDraft,
+    );
+  }
+
+  function replaceWordRound({
+    question,
+    index,
+    members,
+  }: (typeof entries)[number]) {
+    let first = index;
+    let last = index + members.length;
+    if (!question.songSection) {
+      const sameRound = (other: QuestionFields | undefined) =>
+        other &&
+        other.kind === question.kind &&
+        other.songId === question.songId &&
+        !other.songSection;
+      while (sameRound(questions[first - 1])) {
+        first -= 1;
+      }
+      while (sameRound(questions[last])) {
+        last += 1;
+      }
+    }
+
+    const source = questions.slice(first, last);
+    const replacement: QuestionFields = {
       ...blankQuestion(),
-      kind,
-      songSection: 'verse',
-      audioStartSeconds: kind === 'sing-missing-word' ? 0 : undefined,
+      kind:
+        question.kind === 'word-substitution'
+          ? 'karaoke-substitution'
+          : 'karaoke-gaps',
+      songId: question.songId,
+      audioStartSeconds: source[0].audioStartSeconds ?? 0,
+      audioEndSeconds: source.at(-1)?.audioEndSeconds,
+      karaokeSource: source
+        .map(({ line, answer }) => `${line} · ${answer}`)
+        .join('\n'),
     };
-    const chorus: QuestionFields = {
-      ...blankQuestion(),
-      kind,
-      songSection: 'chorus',
-    };
-    insertQuestions([verse, chorus], emptyDraft);
+    setQuestions((current) => [
+      ...current.slice(0, first),
+      replacement,
+      ...current.slice(last),
+    ]);
+    openQuestion(replacement.id);
   }
 
   function addQuestion() {
@@ -299,6 +333,7 @@ export function EditGameForm({
               clips: usesClipSequence(kind) ? clips : undefined,
               audioStartSeconds:
                 kind === 'sing-missing-word' ||
+                isKaraokeQuestion(kind) ||
                 answersAfterClip(kind) ||
                 kind === 'voice-volume' ||
                 usesStagedPerformance(kind)
@@ -306,6 +341,7 @@ export function EditGameForm({
                   : undefined,
               audioEndSeconds:
                 kind === 'sing-missing-word' ||
+                isKaraokeQuestion(kind) ||
                 answersAfterClip(kind) ||
                 kind === 'voice-volume' ||
                 usesStagedPerformance(kind)
@@ -398,6 +434,10 @@ export function EditGameForm({
         <ol className={styles.questionList}>
           {entries.map((entry, position) => {
             const { question, index, members } = entry;
+            const canReplaceWithKaraoke =
+              question.kind === 'missing-word' ||
+              question.kind === 'sing-missing-word' ||
+              question.kind === 'word-substitution';
             const activeOffset = members.findIndex(({ id }) => id === activeId);
             const active = members[activeOffset];
             const panelId = `question-panel-${question.id}`;
@@ -498,6 +538,15 @@ export function EditGameForm({
                 >
                   {active && (
                     <>
+                      {canReplaceWithKaraoke && (
+                        <button
+                          className={styles.secondary}
+                          type="button"
+                          onClick={() => replaceWordRound(entry)}
+                        >
+                          Заменить раунд караоке
+                        </button>
+                      )}
                       {members.length > 1 && (
                         <div
                           className={styles.questionActions}
@@ -541,25 +590,21 @@ export function EditGameForm({
         >
           Добавить задание
         </button>
-        <p>
-          В командной игре добавьте каждой команде свой куплет и припев из одной
-          песни.
-        </p>
         <button
           className={styles.secondary}
           type="button"
           disabled={!canAddSongRound}
-          onClick={() => addSongRound('sing-missing-word')}
+          onClick={() => addSongRound('karaoke-gaps')}
         >
-          Пропуски: добавить куплет и припев
+          Добавить раунд «Пропуски»
         </button>
         <button
           className={styles.secondary}
           type="button"
           disabled={!canAddSongRound}
-          onClick={() => addSongRound('word-substitution')}
+          onClick={() => addSongRound('karaoke-substitution')}
         >
-          Замена слов: добавить куплет и припев
+          Добавить раунд «Замена слов»
         </button>
       </fieldset>
       <div className={styles.saveBar}>

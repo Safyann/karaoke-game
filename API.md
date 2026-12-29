@@ -80,6 +80,8 @@ Express обслуживает API и веб-клиент на одном адр
 
 ## Действия игрока
 
+Раунды `karaoke-gaps` и `karaoke-substitution` используют один микрофон ведущего. `POST /api/rooms/{code}/karaoke-transcript` требует доступа ведущего, принимает `{roundId, question, transcript}` и возвращает `{accepted}`. Снимок `round.karaokeGaps` содержит таймкоды, видимые слова и общий счёт `hits` из `total`. Правильные слова для пропусков и подмен в снимок не входят.
+
 Оба маршрута требуют `X-Player-Id`. Передавайте `roundId` и `question` из снимка игрока.
 
 `POST /api/rooms/{code}/answer` возвращает `200` со свежим снимком игрока. К обязательным `roundId` и `question` добавьте поля нужного действия.

@@ -1,4 +1,5 @@
 import type { FinalWagerView } from '../../../../shared/game/final-wager';
+import type { KaraokeGapsView } from '../../../../shared/game/karaoke-gaps';
 import type { HallAnswerView } from '../../../../shared/game/hall-answer';
 import type { TopicBlitzView } from '../../../../shared/game/topic-blitz';
 import type { MusicBingoView } from '../../../../shared/game/music-bingo';
@@ -42,6 +43,7 @@ interface BaseRound {
   blitz?: TopicBlitzView;
   hall?: HallAnswerView;
   wager?: FinalWagerView;
+  karaokeGaps?: KaraokeGapsView;
   hallNeedsAudience?: true;
   emotion?: {
     singer: string;

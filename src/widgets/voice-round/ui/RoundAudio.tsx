@@ -14,7 +14,9 @@ interface RoundAudioProps {
   playLabel?: string;
   onPlayback?: () => void;
   onClipEnd?: () => void;
+  onPosition?: (seconds: number) => void;
   onSkip?: () => void;
+  skipDisabled?: boolean;
 }
 
 export function RoundAudio({
@@ -28,7 +30,9 @@ export function RoundAudio({
   playLabel,
   onPlayback,
   onClipEnd,
+  onPosition,
   onSkip,
+  skipDisabled = busy,
 }: RoundAudioProps) {
   const audio = useRef<HTMLAudioElement>(null);
   const clipFinished = useRef(false);
@@ -115,6 +119,7 @@ export function RoundAudio({
           preload="metadata"
           onTimeUpdate={(event) => {
             const element = event.currentTarget;
+            onPosition?.(element.currentTime);
             if (endSeconds === undefined) {
               return;
             }
@@ -148,7 +153,7 @@ export function RoundAudio({
           <button
             className={styles.skip}
             type="button"
-            disabled={busy}
+            disabled={skipDisabled}
             onClick={() => {
               audio.current?.pause();
               onSkip();
