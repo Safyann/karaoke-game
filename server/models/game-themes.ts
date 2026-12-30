@@ -74,6 +74,7 @@ export interface GameQuestion {
   recordingArtists?: readonly [string, string];
   wrongWordIndex?: number;
   songSection?: SongSection;
+  continuesKaraokeRound?: true;
 }
 
 export interface GameTheme {
@@ -98,7 +99,7 @@ export function roundStarts(
     question.kind === 'final-wager' ||
     question.kind === 'finish-chorus' ||
     question.kind === 'voice-volume' ||
-    isKaraokeQuestion(question.kind) ||
+    (isKaraokeQuestion(question.kind) && !question.continuesKaraokeRound) ||
     usesStagedPerformance(question.kind) ||
     (separateTeamTurns &&
       (usesLivePerformer(question.kind) ||

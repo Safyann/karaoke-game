@@ -9,9 +9,10 @@ import {
 import { json, readJson } from '../helpers/http.ts';
 import type { RoomState } from '../models/room.ts';
 export async function getGames(_request: Request, response: Response) {
+  const custom = await listCustomGames();
   return json(response, 200, {
-    presets: await loadPresets(),
-    custom: await listCustomGames(),
+    presets: await loadPresets(custom),
+    custom,
   });
 }
 

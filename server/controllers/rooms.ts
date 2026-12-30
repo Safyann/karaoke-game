@@ -13,10 +13,11 @@ import {
 import { timelineSize } from '../../shared/game/song-timeline.ts';
 import { usesLivePerformer } from '../../shared/game/question-kind.ts';
 import { roomInviteUrl } from '../../shared/game/room-invite.ts';
-import { defaultTheme, describePresets } from '../models/game-themes.ts';
+import { describePresets } from '../models/game-themes.ts';
 import { maxRoomPlayers, teamForPosition } from '../../shared/game/teams.ts';
 import { planTeamTurns } from '../services/team-turns.ts';
 import {
+  listCustomGames,
   listGameOptions,
   loadPresets,
   readGame,
@@ -98,7 +99,8 @@ export function createRoomController(
 ) {
   async function getHost(_request: Request, response: Response) {
     const room = roomState.current();
-    const presets = await loadPresets();
+    const games = await listCustomGames();
+    const presets = await loadPresets(games);
     return json(response, 200, {
       room: room ? roomView(room) : null,
       networkAddresses: publicOrigin ? [] : networkAddresses,
@@ -106,7 +108,7 @@ export function createRoomController(
       publicOrigin,
       port: listeningPort(),
       protocol,
-      themes: await listGameOptions(presets),
+      themes: listGameOptions(presets, games),
       presets: describePresets(presets),
     });
   }
@@ -123,11 +125,12 @@ export function createRoomController(
     }
     let room = roomState.current();
     if (!room) {
+      const presets = await loadPresets();
       const theme =
         data.presetId === undefined
-          ? defaultTheme
+          ? presets[0]
           : typeof data.presetId === 'string'
-            ? (await loadPresets()).find(({ id }) => id === data.presetId)
+            ? presets.find(({ id }) => id === data.presetId)
             : undefined;
       if (!theme) {
         return json(response, 404, { error: 'Готовый сценарий не найден.' });

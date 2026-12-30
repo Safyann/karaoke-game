@@ -9,6 +9,7 @@ import type { TestContext } from 'node:test';
 import QRCode from 'qrcode';
 import type { PublicHost } from '../server/middlewares/access.ts';
 import { readPublicHost } from '../server/middlewares/access.ts';
+import type { roomView } from '../server/models/room.ts';
 import { encodeSongUpload } from '../shared/game/song-upload.ts';
 
 const temporaryGames = await mkdtemp(join(tmpdir(), 'karaoke-test-games-'));
@@ -16,8 +17,10 @@ process.env.KARAOKE_GAMES_DIR = temporaryGames;
 process.env.KARAOKE_GAME_IMAGES_DIR = join(temporaryGames, 'images');
 process.env.KARAOKE_LIBRARY_DIR = join(temporaryGames, 'library');
 const { createRequestHandler } = await import('../server/app.ts');
-const { loadPresets, saveGame, validateGame } =
+const { listGameOptions, loadPresets, saveGame, validateGame } =
   await import('../server/models/game-library.ts');
+const { describePresets, roundStarts } =
+  await import('../server/models/game-themes.ts');
 const { saveSong } = await import('../server/models/song-library.ts');
 after(() => rm(temporaryGames, { recursive: true, force: true }));
 
@@ -1067,6 +1070,128 @@ test('a saved karaoke game links its backing track and shares the host microphon
     transcript: 'ярко',
   });
   assert.deepEqual(await preview.json(), { accepted: true });
+});
+
+test('ready scenarios play the saved karaoke songs inside their existing rounds', async (context) => {
+  const songs = await Promise.all(
+    Array.from({ length: 11 }, (_, i) => {
+      const form = new FormData();
+      form.set('title', `Песня для караоке ${i + 1}`);
+      form.set('backing', new File([new Uint8Array(48)], 'fixture.wav'));
+      return saveSong(form);
+    }),
+  );
+  const sources = await Promise.all(
+    (['karaoke-gaps', 'karaoke-substitution'] as const).map(async (kind) =>
+      saveGame(
+        await validateGame({
+          title:
+            kind === 'karaoke-gaps'
+              ? 'Караоке · Пропуски · 11 песен'
+              : 'Караоке · Замена слов · 11 песен',
+          category: 'Тест',
+          durationSeconds: 30,
+          questions: songs.map(({ id }) => ({
+            kind,
+            songId: id,
+            line:
+              kind === 'karaoke-gaps'
+                ? '[0]Здесь [1]*лёд'
+                : '[0]Здесь [1]снег=лёд',
+            audioStartSeconds: 0,
+            audioEndSeconds: 3,
+          })),
+        }),
+      ),
+    ),
+  );
+  assert.ok(sources[0] && sources[1]);
+  const savedGames = [sources[0], sources[1]];
+  context.after(() =>
+    Promise.all(
+      savedGames.map(({ id }) =>
+        rm(join(temporaryGames, `${id}.json`), { force: true }),
+      ),
+    ),
+  );
+  const ready = await loadPresets(savedGames);
+  assert.deepEqual(
+    describePresets(ready).map(({ roundCount, questionCount }) => [
+      roundCount,
+      questionCount,
+    ]),
+    [
+      [6, 30],
+      [6, 30],
+      [6, 30],
+    ],
+  );
+  const gapSongIds = new Set<string | undefined>();
+  const substitutionSongIds = new Set<string | undefined>();
+  const backingIds = new Map(songs.map(({ id, assets }) => [id, assets[0].id]));
+  for (const { questions } of ready) {
+    const starts = roundStarts(questions, true);
+    assert.deepEqual(starts, [0, 5, 10, 15, 20, 25]);
+    const gaps = questions.slice(starts[1], starts[2]);
+    const substitutions = questions.slice(starts[2], starts[3]);
+    assert.ok(gaps.every(({ kind }) => kind === 'karaoke-gaps'));
+    assert.ok(
+      substitutions.every(({ kind }) => kind === 'karaoke-substitution'),
+    );
+    gaps.forEach(({ songId }) => gapSongIds.add(songId));
+    substitutions.forEach(({ songId }) => substitutionSongIds.add(songId));
+    assert.equal(
+      new Set([...gaps, ...substitutions].map(({ songId }) => songId)).size,
+      10,
+    );
+    for (const { songId, audioAssetId } of [...gaps, ...substitutions]) {
+      assert.ok(songId);
+      assert.equal(audioAssetId, backingIds.get(songId));
+    }
+  }
+  assert.deepEqual(gapSongIds, new Set(songs.map(({ id }) => id)));
+  assert.deepEqual(substitutionSongIds, gapSongIds);
+  const options = listGameOptions(ready, savedGames);
+  assert.equal(options.length, ready.length);
+
+  const origin = await openServer(context);
+  const post = postAt(origin);
+  const opened = (await (await post('/api/host', {})).json()) as ReturnType<
+    typeof roomView
+  >;
+  const path = `/api/rooms/${opened.code}`;
+  const roundId = opened.round.id;
+  assert.equal(
+    (await post(path + '/join', { name: 'Игрок', playerId: 'b'.repeat(32) }))
+      .status,
+    201,
+  );
+  assert.equal(
+    (await post(path + '/advance', { roundId, question: 0, phase: 'waiting' }))
+      .status,
+    200,
+  );
+  assert.equal(
+    (await post(path + '/finish', { roundId, question: 1, scope: 'round' }))
+      .status,
+    200,
+  );
+  const response = await post(path + '/advance', {
+    roundId,
+    question: 1,
+    phase: 'round-ended',
+  });
+  assert.equal(response.status, 200);
+  const current = (await response.json()) as ReturnType<typeof roomView>;
+  assert.equal(current.round.kind, 'karaoke-gaps');
+  assert.equal(current.round.roundNumber, 2);
+  assert.equal(current.round.roundEnd, false);
+  assert.equal(
+    current.audioUrl,
+    `/api/library/${songs[0].id}/${songs[0].assets[0].id}`,
+  );
+  assert.ok(current.audioUrl);
+  assert.equal((await fetch(origin + current.audioUrl)).status, 200);
 });
 
 test('the host can credit or reject a text answer over HTTP', async (context) => {

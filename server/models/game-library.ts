@@ -67,6 +67,11 @@ interface SavedGame extends GameTheme {
   revision: number;
 }
 
+const presetKaraokeTitles = {
+  gaps: 'Караоке · Пропуски · 11 песен',
+  substitution: 'Караоке · Замена слов · 11 песен',
+};
+
 let writeQueue = Promise.resolve();
 
 export class GameValidationError extends Error {}
@@ -1137,8 +1142,54 @@ export async function listCustomGames() {
     .sort((a, b) => a.title.localeCompare(b.title, 'ru'));
 }
 
-export async function loadPresets(): Promise<readonly GameTheme[]> {
-  const songs = await listSongs();
+function presetKaraokePairs(
+  games: readonly SavedGame[],
+  songs: Awaited<ReturnType<typeof listSongs>>,
+) {
+  const gaps = games.find(({ title }) => title === presetKaraokeTitles.gaps);
+  const substitution = games.find(
+    ({ title }) => title === presetKaraokeTitles.substitution,
+  );
+  const substitutionsBySong = new Map(
+    substitution?.questions
+      .filter(({ kind }) => kind === 'karaoke-substitution')
+      .map((question) => [question.songId, question]),
+  );
+  const backingBySong = new Map(
+    songs.flatMap(({ id, assets }) => {
+      const backing = assets.find(({ kind }) => kind === 'backing');
+      return backing ? [[id, backing.id] as const] : [];
+    }),
+  );
+  const pairs = new Map<
+    string,
+    { gaps: GameQuestion; substitution: GameQuestion }
+  >();
+  for (const question of gaps?.questions ?? []) {
+    const { songId, kind } = question;
+    if (kind !== 'karaoke-gaps' || !songId || pairs.has(songId)) {
+      continue;
+    }
+    const audioAssetId = backingBySong.get(songId);
+    const replacement = substitutionsBySong.get(songId);
+    if (audioAssetId && replacement) {
+      pairs.set(songId, {
+        gaps: { ...question, audioAssetId },
+        substitution: { ...replacement, audioAssetId },
+      });
+    }
+  }
+  return [...pairs.values()];
+}
+
+export async function loadPresets(
+  customGames?: readonly SavedGame[],
+): Promise<readonly GameTheme[]> {
+  const [songs, games] = await Promise.all([
+    listSongs(),
+    customGames ?? listCustomGames(),
+  ]);
+  const karaoke = presetKaraokePairs(games, songs);
   const audio = songs.flatMap((song): GameQuestion[] => {
     const asset =
       song.assets.find(({ kind }) => kind === 'track') ??
@@ -1156,32 +1207,70 @@ export async function loadPresets(): Promise<readonly GameTheme[]> {
       : [];
   });
   let nextSong = 0;
+  let nextKaraokeSong = 0;
   return gamePresets.map((game) => {
-    if (!game.ready || !audio.length) {
+    if (!game.ready) {
       return game;
     }
-    const finaleStart = roundStarts(game.questions).at(-1);
-    if (!finaleStart || audio.length < game.questions.length - finaleStart) {
-      return game;
+    const [first, ...rest] = game.questions;
+    let questions: GameTheme['questions'] = game.questions;
+    if (karaoke.length) {
+      const songsPerRound = Math.min(5, karaoke.length);
+      const firstSong = nextKaraokeSong;
+      nextKaraokeSong += songsPerRound;
+      questions = [
+        first,
+        ...rest.flatMap((question, index) => {
+          const mode =
+            question.kind === 'missing-word'
+              ? 'gaps'
+              : question.kind === 'word-substitution'
+                ? 'substitution'
+                : undefined;
+          if (!mode) {
+            return question;
+          }
+          if (game.questions[index].kind === question.kind) {
+            return [];
+          }
+          const offset = mode === 'substitution' ? songsPerRound : 0;
+          return Array.from({ length: songsPerRound }, (_, position) => ({
+            ...karaoke[(firstSong + offset + position) % karaoke.length][mode],
+            ...(position > 0 && { continuesKaraokeRound: true as const }),
+          }));
+        }),
+      ];
     }
-    const [firstQuestion, ...remainingQuestions] = game.questions;
-    return {
-      ...game,
-      questions: [
-        firstQuestion,
-        ...remainingQuestions.slice(0, finaleStart - 1),
-        ...game.questions
+    const finaleStart = roundStarts(questions).at(-1);
+    if (finaleStart && audio.length >= questions.length - finaleStart) {
+      questions = [
+        first,
+        ...questions.slice(1, finaleStart),
+        ...questions
           .slice(finaleStart)
           .map(() => audio[nextSong++ % audio.length]),
-      ],
-    };
+      ];
+    }
+    return questions === game.questions ? game : { ...game, questions };
   });
 }
 
-export async function listGameOptions(presets: readonly GameTheme[]) {
-  return [...presets, ...(await listCustomGames())].map(
-    ({ id, title, category }) => ({ id, title, category }),
+export function listGameOptions(
+  presets: readonly GameTheme[],
+  customGames: readonly SavedGame[],
+) {
+  const usesKaraoke = presets.some(({ questions }) =>
+    questions.some(({ kind }) => isKaraokeQuestion(kind)),
   );
+  const games = customGames.filter(
+    ({ title }) =>
+      !usesKaraoke || !Object.values(presetKaraokeTitles).includes(title),
+  );
+  return [...presets, ...games].map(({ id, title, category }) => ({
+    id,
+    title,
+    category,
+  }));
 }
 
 export function saveGame(

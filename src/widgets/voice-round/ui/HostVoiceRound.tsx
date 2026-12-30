@@ -146,7 +146,9 @@ export function HostVoiceRound({
           <Button disabled={busy} onClick={onAdvance}>
             {round.question === round.total
               ? 'Показать итоги'
-              : 'Следующий раунд'}
+              : round.roundEnd
+                ? 'Следующий раунд'
+                : 'Следующая песня'}
           </Button>
         )}
       </section>
