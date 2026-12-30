@@ -53,15 +53,27 @@ function songRound(
   });
 }
 
-function gapRound(text: string, words: readonly string[]): GameQuestion[] {
+type SongCredits = Pick<GameQuestion, 'songTitle' | 'songArtist'>;
+
+function gapRound(
+  credits: SongCredits,
+  text: string,
+  words: readonly string[],
+): GameQuestion[] {
   return songRound(
     text,
     words,
     words.map(() => '___'),
-  ).map(({ line, answer }) => ({ kind: 'missing-word', line, answer }));
+  ).map(({ line, answer }) => ({
+    kind: 'missing-word',
+    line,
+    answer,
+    ...credits,
+  }));
 }
 
 function substitutionRound(
+  credits: SongCredits,
   text: string,
   pairs: readonly (readonly [string, string])[],
 ): GameQuestion[] {
@@ -69,7 +81,7 @@ function substitutionRound(
     text,
     pairs.map(([word]) => word),
     pairs.map(([, wrong]) => wrong),
-  ).map((question) => ({ kind: 'word-substitution', ...question }));
+  ).map((question) => ({ kind: 'word-substitution', ...question, ...credits }));
 }
 
 export const classicEmoji = [
@@ -187,53 +199,59 @@ const bears =
 const ifNoWinter =
   'Кабы не было зимы в городах и сёлах, никогда б не знали мы этих дней весёлых. Не кружила б малышня возле снежной бабы, не петляла бы лыжня, кабы, кабы, кабы.';
 
-export const newYearGaps = gapRound(littleTree, [
-  'холодно',
-  'лесу',
-  'домой',
-  'шариков',
-  'хоровод',
-]);
+export const newYearGaps = gapRound(
+  { songTitle: 'Маленькой ёлочке холодно зимой' },
+  littleTree,
+  ['холодно', 'лесу', 'домой', 'шариков', 'хоровод'],
+);
 
-export const newYearSubstitutions = substitutionRound(forestTree, [
-  ['родилась', 'появилась'],
-  ['росла', 'спала'],
-  ['стройная', 'высокая'],
-  ['Метель', 'Пурга'],
-  ['замерзай', 'засыпай'],
-]);
+export const newYearSubstitutions = substitutionRound(
+  { songTitle: 'В лесу родилась ёлочка', songArtist: 'Четыре голоса' },
+  forestTree,
+  [
+    ['родилась', 'появилась'],
+    ['росла', 'спала'],
+    ['стройная', 'высокая'],
+    ['Метель', 'Пурга'],
+    ['замерзай', 'засыпай'],
+  ],
+);
 
-export const winterGaps = gapRound(winterHut, [
-  'опушке',
-  'избушке',
-  'кадушке',
-  'холсты',
-  'иней',
-]);
+export const winterGaps = gapRound(
+  { songTitle: 'Зима (Потолок ледяной)', songArtist: 'Эдуард Хиль' },
+  winterHut,
+  ['опушке', 'избушке', 'кадушке', 'холсты', 'иней'],
+);
 
-export const winterSubstitutions = substitutionRound(threeHorses, [
-  ['реки', 'лужи'],
-  ['дома', 'леса'],
-  ['тепло', 'светло'],
-  ['звенящую', 'звонкую'],
-  ['декабрь', 'ноябрь'],
-]);
+export const winterSubstitutions = substitutionRound(
+  { songTitle: 'Три белых коня' },
+  threeHorses,
+  [
+    ['реки', 'лужи'],
+    ['дома', 'леса'],
+    ['тепло', 'светло'],
+    ['звенящую', 'звонкую'],
+    ['декабрь', 'ноябрь'],
+  ],
+);
 
-export const holidayGaps = gapRound(bears, [
-  'белом',
-  'мороз',
-  'столетья',
-  'моря',
-  'Земля',
-]);
+export const holidayGaps = gapRound(
+  { songTitle: 'Песенка о медведях', songArtist: 'Аида Ведищева' },
+  bears,
+  ['белом', 'мороз', 'столетья', 'моря', 'Земля'],
+);
 
-export const holidaySubstitutions = substitutionRound(ifNoWinter, [
-  ['зимы', 'весны'],
-  ['городах', 'посёлках'],
-  ['весёлых', 'смешных'],
-  ['малышня', 'детвора'],
-  ['лыжня', 'дорога'],
-]);
+export const holidaySubstitutions = substitutionRound(
+  { songTitle: 'Кабы не было зимы', songArtist: 'Валентина Толкунова' },
+  ifNoWinter,
+  [
+    ['зимы', 'весны'],
+    ['городах', 'посёлках'],
+    ['весёлых', 'смешных'],
+    ['малышня', 'детвора'],
+    ['лыжня', 'дорога'],
+  ],
+);
 
 export const newYearNextLines = [
   {

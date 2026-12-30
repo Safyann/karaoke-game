@@ -1,6 +1,10 @@
 import { randomInt, randomUUID } from 'node:crypto';
 import type { GameTheme, QuestionKind } from '../models/game-themes.ts';
-import { isAudioQuestion, roundStarts } from '../models/game-themes.ts';
+import {
+  isAudioQuestion,
+  roundStarts,
+  showsSongCreditsDuringPlay,
+} from '../models/game-themes.ts';
 import type { GameQuestion } from '../models/game-themes.ts';
 import { wordQuestionPrompt } from '../models/question-phrase.ts';
 import { createKaraokeGaps } from './karaoke-gaps.ts';
@@ -115,6 +119,8 @@ interface RoundPosition {
   roundQuestionCount: number;
   roundEnd: boolean;
   songSection?: SongSection;
+  songTitle?: string;
+  songArtist?: string;
   activeTeam?: number;
   volumeDurationMs?: number;
   creativeLine?: CreativeLineView;
@@ -194,10 +200,8 @@ type RoundView =
       wordFound?: boolean;
       replacementCorrect?: boolean;
       recordingArtists?: readonly [string, string];
-      songTitle?: string;
       releaseYear?: number;
       explanation?: string;
-      songArtist?: string;
       timeline?: readonly TimelineEntry[];
       artistPairs?: readonly ArtistPair[];
     });
@@ -1320,7 +1324,11 @@ export function createVoiceRound(
         roundQuestion: questionIndex < 0 ? 0 : questionIndex - start + 1,
         roundQuestionCount: end - start,
         roundEnd: phase === 'round-ended' || questionIndex + 1 === end,
-        ...(karaokeGaps && { karaokeGaps: karaokeGaps.view() }),
+        ...(karaokeGaps && {
+          karaokeGaps: karaokeGaps.view(
+            phase === 'revealed' || phase === 'finished',
+          ),
+        }),
       };
       if (phase === 'round-ended' || phase === 'finished') {
         return { ...position, phase };
@@ -1457,6 +1465,16 @@ export function createVoiceRound(
         ...(activeQuestion.songSection && {
           songSection: activeQuestion.songSection,
         }),
+        ...(phase !== 'waiting' &&
+          phase !== 'revealed' &&
+          showsSongCreditsDuringPlay(activeQuestion.kind) && {
+            ...(activeQuestion.songTitle && {
+              songTitle: activeQuestion.songTitle,
+            }),
+            ...(activeQuestion.songArtist && {
+              songArtist: activeQuestion.songArtist,
+            }),
+          }),
         ...(activeQuestion.kind === 'intro-song' && { introStep }),
         ...(usesClipSequence(activeQuestion.kind) && {
           clipIndex: bingo?.clipIndex ?? clipIndex,

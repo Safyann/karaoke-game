@@ -28,12 +28,10 @@ export function Invite({
           <span>Код комнаты</span>
           <strong id="room-code">{code}</strong>
         </div>
-        {url ? (
+        {url && (
           <p>
             <a href={url}>{url}</a>
           </p>
-        ) : (
-          <p>Подключите компьютер к Wi-Fi и перезагрузите страницу.</p>
         )}
         {settings.networkAddresses.length > 1 && (
           <label className={styles.network}>

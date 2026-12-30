@@ -16,6 +16,7 @@ export interface KaraokeWord {
   at: number;
   text: string;
   gap: boolean;
+  result?: { word: string; correct: boolean };
 }
 
 interface KaraokeCue extends KaraokeWord {

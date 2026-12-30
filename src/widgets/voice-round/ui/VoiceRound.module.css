@@ -93,27 +93,74 @@
   line-height: 1.2;
 }
 
+.karaokeLyrics {
+  display: grid;
+  min-block-size: 4.5rem;
+  gap: 0.4rem;
+  align-content: start;
+}
+
 .karaokeLine {
   display: flex;
   flex-wrap: wrap;
   gap: 0.2em 0.38em;
   color: var(--muted);
-  font-size: clamp(1.7rem, 5vw, 4rem);
+  font-size: clamp(1.25rem, 4vw, 3.25rem);
   font-weight: 750;
   line-height: 1.3;
+  overflow-wrap: anywhere;
 }
 
 .karaokeLine [data-sung='true'] {
   color: var(--accent);
 }
 
-.karaokeLine [data-current='true'] {
+.karaokeLine [data-current='true']:not(.karaokeGap) {
   text-decoration: underline;
   text-underline-offset: 0.17em;
 }
 
+.karaokeGap {
+  display: inline-flex;
+  min-inline-size: 3em;
+  justify-content: center;
+  border-bottom: 0.075em solid currentcolor;
+}
+
+.karaokeGap[data-current='true'] {
+  border-bottom-width: 0.12em;
+}
+
+.karaokeHit {
+  color: var(--accent);
+  overflow-wrap: anywhere;
+}
+
 .karaokeScore {
   font-size: clamp(1.4rem, 4vw, 2.8rem);
+}
+
+.karaokeResults {
+  display: grid;
+  gap: 0.4rem;
+  padding: 0;
+  margin: 0;
+  font-size: clamp(1.05rem, 3vw, 1.65rem);
+  line-height: 1.4;
+  list-style: none;
+}
+
+.karaokeResults li {
+  overflow-wrap: anywhere;
+}
+
+.karaokeResults [data-correct='true'] {
+  color: var(--accent);
+}
+
+.karaokeResults [data-correct='false'] {
+  text-decoration: underline dotted;
+  text-underline-offset: 0.17em;
 }
 
 .bingoCard {

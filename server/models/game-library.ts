@@ -37,6 +37,7 @@ import {
   isAudioQuestion,
   reorderLinesPrompt,
   roundStarts,
+  showsSongCreditsDuringPlay,
 } from './game-themes.ts';
 import type { GameTheme, GameQuestion } from './game-themes.ts';
 import { getSong, listSongs } from './song-library.ts';
@@ -840,6 +841,10 @@ async function attachSongData(questions: [GameQuestion, ...GameQuestion[]]) {
       if (question.songId !== id) {
         continue;
       }
+      if (showsSongCreditsDuringPlay(question.kind)) {
+        question.songTitle = song.title;
+        question.songArtist = song.artist;
+      }
       if (
         question.kind === 'hum-song' ||
         question.kind === 'creative-line' ||
@@ -869,10 +874,7 @@ async function attachSongData(questions: [GameQuestion, ...GameQuestion[]]) {
               : `Выберите трек или отрывок из карточки «${song.title}».`,
           );
         }
-        if (
-          question.kind === 'guess-decade' ||
-          question.kind === 'guess-film'
-        ) {
+        if (question.kind === 'guess-film') {
           question.songTitle = song.title;
         }
       } else {
@@ -987,6 +989,7 @@ export async function validateGame(
         question.bingoSongs = labels;
       } else if (question.kind === 'song-moments') {
         question.songTitle = titles[0];
+        question.songArtist = songs[0]?.artist;
       } else if (question.kind === 'original-cover') {
         const [original, cover] = songs.map((song) => song?.artist ?? '');
         if (
@@ -1105,14 +1108,42 @@ export async function validateGame(
   return { title, category, durationSeconds, questions: parsed };
 }
 
+async function fillSavedSongCredits(game: SavedGame) {
+  const songs = new Map<string, ReturnType<typeof getSong>>();
+  await Promise.all(
+    game.questions.map(async (question) => {
+      const { kind } = question;
+      const songId =
+        kind === 'song-moments' ? question.clips?.[0]?.songId : question.songId;
+      if (
+        !songId ||
+        !showsSongCreditsDuringPlay(kind) ||
+        (question.songTitle !== undefined && question.songArtist !== undefined)
+      ) {
+        return;
+      }
+      if (!songs.has(songId)) {
+        songs.set(songId, getSong(songId));
+      }
+      const song = await songs.get(songId);
+      if (song) {
+        question.songTitle ??= song.title;
+        question.songArtist ??= song.artist;
+      }
+    }),
+  );
+  return game;
+}
+
 export async function readGame(id: string): Promise<SavedGame | null> {
   if (!gameId.test(id)) {
     return null;
   }
   try {
-    return JSON.parse(
+    const game = JSON.parse(
       await readFile(join(storage, `${id}.json`), 'utf8'),
     ) as SavedGame;
+    return fillSavedSongCredits(game);
   } catch (error) {
     if (isMissing(error)) {
       return null;

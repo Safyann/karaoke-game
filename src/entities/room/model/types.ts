@@ -35,6 +35,8 @@ interface BaseRound {
   roundQuestionCount?: number;
   roundEnd?: boolean;
   songSection?: SongSection;
+  songTitle?: string;
+  songArtist?: string;
   activeTeam?: number;
   volumeDurationMs?: number;
   creativeLine?: CreativeLineView;
@@ -122,10 +124,8 @@ export type Round =
       wordFound?: boolean;
       replacementCorrect?: boolean;
       recordingArtists?: readonly [string, string];
-      songTitle?: string;
       releaseYear?: number;
       explanation?: string;
-      songArtist?: string;
       timeline?: readonly TimelineEntry[];
       artistPairs?: readonly ArtistPair[];
     });

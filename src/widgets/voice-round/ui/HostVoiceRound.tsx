@@ -27,7 +27,7 @@ import { RelayStatus } from './RelayStatus';
 import { FreezeStatus } from './FreezeStatus';
 import { EmotionStatus } from './EmotionStatus';
 import { RoundTimer } from './RoundTimer';
-import { RecordingTitle } from './RecordingTitle';
+import { RoundRecordingTitle } from './RecordingTitle';
 import { KaraokeHost } from './KaraokeGaps';
 
 interface HostProps {
@@ -132,6 +132,7 @@ export function HostVoiceRound({
         <h1 id="round-title" ref={heading} tabIndex={-1}>
           {roundTitle(round)}
         </h1>
+        <RoundRecordingTitle round={round} />
         <KaraokeHost
           key={`${round.id}:${round.question}`}
           round={{ ...round, karaokeGaps: round.karaokeGaps }}
@@ -186,6 +187,7 @@ export function HostVoiceRound({
         <p>Ход команды {round.activeTeam}</p>
       )}
       {round.songSection && <h2>{songSectionLabels[round.songSection]}</h2>}
+      <RoundRecordingTitle round={round} />
       {isVolume && round.phase === 'audio-ready' && (
         <p>Пусть игроки настроят микрофоны. Затем включите песню.</p>
       )}
@@ -362,12 +364,10 @@ export function HostVoiceRound({
               {round.recordingArtists[1]}.
             </p>
           )}
-          {round.songTitle && (
-            <RecordingTitle title={round.songTitle} year={round.releaseYear} />
-          )}
           {!isPerformance &&
             !round.creativeLine &&
             !round.wager &&
+            !round.songTitle &&
             round.songArtist && <p>{round.songArtist}</p>}
           {round.artistPairs && (
             <SongCredits songs={round.artistPairs} label="Правильные пары" />

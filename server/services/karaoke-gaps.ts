@@ -1,5 +1,4 @@
 import {
-  karaokeRecognitionGraceMs,
   normalizeKaraokeWord,
   parseKaraokeLines,
 } from '../../shared/game/karaoke-gaps.ts';
@@ -8,6 +7,8 @@ import type {
   KaraokeQuestionKind,
 } from '../../shared/game/karaoke-gaps.ts';
 import { splitWordParts } from '../../shared/game/word-parts.ts';
+
+const transcriptLookbackSeconds = 8;
 
 interface Alignment {
   score: number;
@@ -56,16 +57,13 @@ export function createKaraokeGaps(
       at,
       expected: normalizeKaraokeWord(answer ?? splitWordParts(text)[0].text),
       isTarget: answer !== undefined,
-      expiresAt:
-        (lines[index + 1]?.[0].at ?? end) + karaokeRecognitionGraceMs / 1000,
+      // The recognizer can finalize several sung lines in one result.
+      expiresAt: (lines[index + 1]?.[0].at ?? end) + transcriptLookbackSeconds,
     })),
   );
   const total = cues.filter(({ isTarget }) => isTarget).length;
   const hits = new Set<number>();
   let attempt = 0;
-  const visibleLines = lines.map((line) =>
-    line.map(({ at, text, gap }) => ({ at, text, gap })),
-  );
   return {
     get attempt() {
       return attempt;
@@ -130,11 +128,24 @@ export function createKaraokeGaps(
         }
       }
     },
-    view(): KaraokeGapsView {
+    view(revealAnswers = false): KaraokeGapsView {
       return {
         start,
         end,
-        lines: visibleLines,
+        lines: lines.map((line) =>
+          line.map(({ at, text, gap, answer }) => {
+            const correct = hits.has(at);
+            return {
+              at,
+              text,
+              gap,
+              ...(answer !== undefined &&
+                (correct || revealAnswers) && {
+                  result: { word: answer, correct },
+                }),
+            };
+          }),
+        ),
         hits: hits.size,
         total,
         attempt,

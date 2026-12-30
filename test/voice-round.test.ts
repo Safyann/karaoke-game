@@ -271,6 +271,7 @@ test('song moments require three consecutive playback steps and score the full o
       line: 'Расставьте фрагменты',
       answer: 'Фрагмент 2\nФрагмент 3\nФрагмент 1',
       songTitle: 'Зимняя песня',
+      songArtist: 'Зимний дуэт',
       clips: [100, 4, 54].map((startSeconds) => ({
         songId: 'song',
         audioAssetId: 'track',
@@ -280,6 +281,7 @@ test('song moments require three consecutive playback steps and score the full o
     },
   ]);
   assert.equal(round.advance('waiting', 0), true);
+  assert.equal(round.view().songTitle, 'Зимняя песня');
   assert.equal(round.startAudio(1, 2), false);
   assert.equal(round.startAudio(1, 0), true);
   assert.equal(round.startAudio(1, 0), true);
@@ -296,7 +298,8 @@ test('song moments require three consecutive playback steps and score the full o
   assert.equal(opened.phase, 'answering');
   assert.equal(opened.deadline - opened.serverTime, 30_000);
   assert.deepEqual(opened.choices, ['Фрагмент 1', 'Фрагмент 2', 'Фрагмент 3']);
-  assert.equal('songTitle' in opened, false);
+  assert.equal(opened.songTitle, 'Зимняя песня');
+  assert.equal(opened.songArtist, 'Зимний дуэт');
   assert.equal(
     round.submit('first', 1, 'Фрагмент 2\nФрагмент 2\nФрагмент 1'),
     false,
@@ -783,6 +786,14 @@ test('karaoke hides gap words and counts each recognized gap once in the shared 
   assert.equal(round.submitKaraokeTranscript(1, 'Мы поем рекой'), true);
   assert.equal(round.submitKaraokeTranscript(1, 'поём'), true);
   assert.equal(round.view().karaokeGaps?.hits, 1);
+  assert.deepEqual(
+    round
+      .view()
+      .karaokeGaps?.lines.flatMap((line) =>
+        line.flatMap(({ result }) => (result ? [result] : [])),
+      ),
+    [{ word: 'поём', correct: true }],
+  );
   tick(4_500);
   assert.equal(round.submitKaraokeTranscript(1, 'над рекой'), true);
   tick(2_500);
@@ -911,6 +922,30 @@ test('karaoke scores the marked position when the answer also appears elsewhere 
   }
 });
 
+test('karaoke counts a late transcript containing multiple sung lines', (context) => {
+  context.mock.method(Math, 'random', () => 0);
+  const { round, tick } = setup([
+    {
+      kind: 'karaoke-gaps',
+      line: '[0]Свет\n[1]Горит [2]*фонарь\n[4]Стоит [5]*скамейка\n[6]Улица [7]пустая',
+      answer: '',
+      audioStartSeconds: 0,
+      audioEndSeconds: 10,
+    },
+  ]);
+  assert.equal(round.advance('waiting', 0), true);
+  assert.equal(round.startAudio(1), true);
+  tick(8_500);
+  assert.equal(
+    round.submitKaraokeTranscript(
+      1,
+      'Горит фонарь Стоит скамейка Улица пустая',
+    ),
+    true,
+  );
+  assert.equal(round.view().karaokeGaps?.hits, 2);
+});
+
 test('karaoke can restart after the previous attempt has timed out', () => {
   const { round, tick } = setup([
     {
@@ -939,6 +974,29 @@ test('karaoke can restart after the previous attempt has timed out', () => {
   tick(1);
   assert.equal(round.view().phase, 'revealed');
   assert.equal(round.view().karaokeGaps?.hits, 1);
+});
+
+test('karaoke reveals missed words only in the result and hides them again on restart', () => {
+  const { round, tick } = setup([
+    {
+      kind: 'karaoke-gaps',
+      line: '[0]*Фонарь',
+      answer: '',
+      audioStartSeconds: 0,
+      audioEndSeconds: 3,
+    },
+  ]);
+  assert.equal(round.advance('waiting', 0), true);
+  assert.equal(round.startAudio(1), true);
+  assert.equal(round.submitKaraokeTranscript(1, 'Лампа'), true);
+  assert.equal(round.view().karaokeGaps?.lines[0][0].result, undefined);
+  tick(6_000);
+  assert.deepEqual(round.view().karaokeGaps?.lines[0][0].result, {
+    word: 'Фонарь',
+    correct: false,
+  });
+  assert.equal(round.restartKaraoke(1, 1), true);
+  assert.equal(round.view().karaokeGaps?.lines[0][0].result, undefined);
 });
 
 test('singing waits for backing playback and accepts the missing word or completed line', () => {

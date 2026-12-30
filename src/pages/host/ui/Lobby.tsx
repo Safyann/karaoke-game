@@ -161,12 +161,7 @@ export function Lobby({
               !needsRelaySingers &&
               !needsAuctionEntrants &&
               !needsHallAudience &&
-              !needsSecondPlayer && (
-                <p>
-                  Ждём игроков. Телефоны и компьютер должны быть в одной
-                  Wi-Fi-сети.
-                </p>
-              )}
+              !needsSecondPlayer && <p>Ждём игроков.</p>}
             <Button
               onClick={advance}
               disabled={

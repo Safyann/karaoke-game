@@ -858,6 +858,8 @@ components:
         total: { type: integer, minimum: 1 }
         kind: { type: string }
         line: { type: string }
+        songTitle: { type: string }
+        songArtist: { type: string }
         karaokeGaps:
           type: object
           required: [start, end, lines, hits, total, attempt]
@@ -882,6 +884,13 @@ components:
                         description: Скрытое слово передаётся как ___,
                       }
                     gap: { type: boolean }
+                    result:
+                      type: object
+                      description: Появляется после попадания или раскрытия результатов.
+                      required: [word, correct]
+                      properties:
+                        word: { type: string }
+                        correct: { type: boolean }
         choices:
           type: array
           items: { type: string }

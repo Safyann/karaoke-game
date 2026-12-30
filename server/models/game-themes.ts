@@ -44,6 +44,24 @@ export function isAudioQuestion(kind: QuestionKind | undefined) {
   );
 }
 
+export function showsSongCreditsDuringPlay(
+  kind: QuestionKind = 'missing-word',
+) {
+  return (
+    isKaraokeQuestion(kind) ||
+    kind === 'missing-word' ||
+    kind === 'sing-missing-word' ||
+    kind === 'word-substitution' ||
+    kind === 'finish-chorus' ||
+    kind === 'next-line' ||
+    kind === 'reorder-lines' ||
+    kind === 'odd-line' ||
+    kind === 'song-moments' ||
+    kind === 'guess-decade' ||
+    kind === 'voice-volume'
+  );
+}
+
 export interface GameQuestion {
   kind?: QuestionKind;
   line: string;

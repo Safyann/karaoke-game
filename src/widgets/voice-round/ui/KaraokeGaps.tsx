@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { Fragment, useEffect, useRef, useState } from 'react';
 import { karaokeRecognitionGraceMs } from '../../../../shared/game/karaoke-gaps';
 import type { KaraokeGapsView } from '../../../../shared/game/karaoke-gaps';
 import type { Round } from '../../../entities/room';
@@ -31,13 +31,48 @@ export function KaraokeGapsDisplay({
   }, [deadline, followsPlayer]);
 
   if (round.phase === 'revealed' || round.phase === 'finished') {
+    const checkedLines = lines.filter((line) =>
+      line.some(({ result }) => result),
+    );
     return (
-      <p className={styles.karaokeScore}>
-        Попадания:{' '}
-        <strong>
-          {hits} из {total}
-        </strong>
-      </p>
+      <>
+        <p className={styles.karaokeScore}>
+          Попадания:{' '}
+          <strong>
+            {hits} из {total}
+          </strong>
+        </p>
+        <ul
+          className={styles.karaokeResults}
+          role="list"
+          aria-label="Проверенные строки"
+        >
+          {checkedLines.map((line) => (
+            <li key={line[0].at}>
+              {line.map(({ at, text, result }, index) => (
+                <Fragment key={at}>
+                  {index > 0 && ' '}
+                  {result ? (
+                    <strong data-correct={result.correct}>
+                      {result.word}{' '}
+                      <span
+                        role="img"
+                        aria-label={
+                          result.correct ? 'Засчитано' : 'Не засчитано'
+                        }
+                      >
+                        {result.correct ? '✓' : '×'}
+                      </span>
+                    </strong>
+                  ) : (
+                    text
+                  )}
+                </Fragment>
+              ))}
+            </li>
+          ))}
+        </ul>
+      </>
     );
   }
   const position =
@@ -49,24 +84,43 @@ export function KaraokeGapsDisplay({
           end - (deadline - karaokeRecognitionGraceMs - now) / 1000,
         ));
   const nextLine = lines.findIndex((words) => words[0].at > position);
-  const line =
-    lines[nextLine === -1 ? lines.length - 1 : Math.max(0, nextLine - 1)];
-  const nextWord = line.findIndex(({ at }) => at > position);
-  const wordIndex = nextWord === -1 ? line.length - 1 : nextWord - 1;
+  const activeLine =
+    nextLine === -1 ? lines.length - 1 : Math.max(0, nextLine - 1);
+  const firstLine = activeLine - (activeLine % 2);
+  const activeWords = lines[activeLine];
+  const nextWord = activeWords.findIndex(({ at }) => at > position);
+  const activeWord =
+    round.phase === 'answering'
+      ? activeWords[nextWord === -1 ? activeWords.length - 1 : nextWord - 1]?.at
+      : undefined;
   return (
     <>
-      <p className={styles.karaokeLine}>
-        {line.map(({ at, text, gap }, index) => (
-          <span
-            key={at}
-            data-sung={index <= wordIndex}
-            data-current={index === wordIndex}
-          >
-            {gap ? <span aria-label="Пропуск">{text}</span> : text}
-          </span>
+      <div className={styles.karaokeLyrics}>
+        {lines.slice(firstLine, firstLine + 2).map((line) => (
+          <p key={line[0].at} className={styles.karaokeLine}>
+            {line.map(({ at, text, gap, result }) => (
+              <span
+                key={at}
+                className={gap ? styles.karaokeGap : undefined}
+                data-sung={activeWord !== undefined && at <= activeWord}
+                data-current={at === activeWord}
+              >
+                {result ? (
+                  <strong className={styles.karaokeHit}>
+                    <span aria-hidden="true">✓ </span>
+                    {result.word}
+                  </strong>
+                ) : gap ? (
+                  <span role="img" aria-label="Пропуск" />
+                ) : (
+                  text
+                )}
+              </span>
+            ))}
+          </p>
         ))}
-      </p>
-      <p>
+      </div>
+      <p role="status">
         Попадания: {hits} из {total}
       </p>
     </>

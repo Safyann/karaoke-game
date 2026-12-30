@@ -10,6 +10,7 @@ import QRCode from 'qrcode';
 import type { PublicHost } from '../server/middlewares/access.ts';
 import { readPublicHost } from '../server/middlewares/access.ts';
 import type { roomView } from '../server/models/room.ts';
+import type { KaraokeGapsView } from '../shared/game/karaoke-gaps.ts';
 import { encodeSongUpload } from '../shared/game/song-upload.ts';
 
 const temporaryGames = await mkdtemp(join(tmpdir(), 'karaoke-test-games-'));
@@ -980,24 +981,28 @@ test('the host can end a round or game early without closing the room or changin
 test('a saved karaoke game links its backing track and shares the host microphone score', async (context) => {
   const form = new FormData();
   form.set('title', 'Минусовка для проверки таймкодов');
+  form.set('artist', 'Исполнитель для проверки');
   form.set('backing', new File([new Uint8Array(48)], 'fixture.wav'));
   const song = await saveSong(form);
-  const game = await saveGame(
-    await validateGame({
-      title: 'Пробный таймкод',
-      category: 'Тест',
-      durationSeconds: 30,
-      questions: [
-        {
-          kind: 'karaoke-gaps',
-          line: '[0]*Фонарь\n[0.1]*ярко.',
-          songId: song.id,
-          audioStartSeconds: 0,
-          audioEndSeconds: 4,
-        },
-      ],
-    }),
-  );
+  const draft = await validateGame({
+    title: 'Пробный таймкод',
+    category: 'Тест',
+    durationSeconds: 30,
+    questions: [
+      {
+        kind: 'karaoke-gaps',
+        line: '[0]*Фонарь\n[0.1]*ярко.',
+        songId: song.id,
+        audioStartSeconds: 0,
+        audioEndSeconds: 4,
+      },
+    ],
+  });
+  assert.equal(draft.questions[0].songTitle, song.title);
+  assert.equal(draft.questions[0].songArtist, song.artist);
+  delete draft.questions[0].songTitle;
+  delete draft.questions[0].songArtist;
+  const game = await saveGame(draft);
   assert.ok(game);
   const origin = await openServer(context);
   const post = postAt(origin);
@@ -1015,10 +1020,14 @@ test('a saved karaoke game links its backing track and shares the host microphon
     phase: 'waiting',
   });
   assert.equal(ready.status, 200);
-  assert.match(
-    ((await ready.json()) as { audioUrl: string }).audioUrl,
-    /^\/api\/library\//u,
-  );
+  const readyState = (await ready.json()) as {
+    audioUrl: string;
+    round: { songTitle: string; songArtist: string };
+  };
+  assert.match(readyState.audioUrl, /^\/api\/library\//u);
+  assert.equal(readyState.round.songTitle, song.title);
+  assert.equal(readyState.round.songArtist, song.artist);
+  assert.doesNotMatch(JSON.stringify(readyState.round), /ярко/iu);
   assert.equal(
     (await post(path + '/play-audio', { roundId, question: 1 })).status,
     200,
@@ -1037,14 +1046,23 @@ test('a saved karaoke game links its backing track and shares the host microphon
   });
   assert.equal(playerRoom.status, 200);
   const state = (await playerRoom.json()) as {
-    round: { karaokeGaps: { hits: number; total: number } };
+    round: {
+      karaokeGaps: KaraokeGapsView;
+      songTitle: string;
+      songArtist: string;
+    };
     player: { score: number };
   };
   assert.equal(state.round.karaokeGaps.hits, 1);
   assert.equal(state.round.karaokeGaps.total, 1);
+  assert.equal(state.round.songTitle, song.title);
+  assert.equal(state.round.songArtist, song.artist);
   assert.equal(state.player.score, 0);
   assert.match(JSON.stringify(state.round), /Фонарь/u);
-  assert.doesNotMatch(JSON.stringify(state.round), /ярко/iu);
+  assert.deepEqual(state.round.karaokeGaps.lines[1][0].result, {
+    word: 'ярко',
+    correct: true,
+  });
 
   const reloaded = (await (await fetch(origin + path)).json()) as {
     round: { phase: string; karaokeGaps: { attempt: number } };

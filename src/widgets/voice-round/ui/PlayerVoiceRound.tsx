@@ -34,7 +34,7 @@ import { RelayStatus } from './RelayStatus';
 import { FreezeStatus } from './FreezeStatus';
 import { EmotionStatus } from './EmotionStatus';
 import { RoundTimer } from './RoundTimer';
-import { RecordingTitle } from './RecordingTitle';
+import { RoundRecordingTitle } from './RecordingTitle';
 import { KaraokeGapsDisplay } from './KaraokeGaps';
 
 interface PlayerProps {
@@ -82,6 +82,7 @@ export function PlayerVoiceRound({
         <h1>
           {round.phase === 'finished' ? 'Игра завершена' : roundTitle(round)}
         </h1>
+        <RoundRecordingTitle round={round} />
         <KaraokeGapsDisplay
           key={`${round.id}:${round.question}`}
           round={{ ...round, karaokeGaps: round.karaokeGaps }}
@@ -253,6 +254,7 @@ export function PlayerVoiceRound({
         <p>Ход команды {round.activeTeam}</p>
       )}
       {round.songSection && <h3>{songSectionLabels[round.songSection]}</h3>}
+      <RoundRecordingTitle round={round} />
       {!choosingWord && !isPerforming && <RoundPrompt round={round} phone />}
       {isRelay && <RelayStatus round={round} phone />}
       {isFreeze && <FreezeStatus round={round} phone />}
@@ -479,12 +481,10 @@ export function PlayerVoiceRound({
       {round.phase === 'revealed' && round.explanation && (
         <p>{round.explanation}</p>
       )}
-      {round.phase === 'revealed' && round.songTitle && (
-        <RecordingTitle title={round.songTitle} year={round.releaseYear} />
-      )}
       {!isPerformance &&
         !round.creativeLine &&
         !round.wager &&
+        !round.songTitle &&
         round.phase === 'revealed' &&
         round.songArtist && <p>{round.songArtist}</p>}
       {round.phase === 'revealed' && round.recordingArtists && (
