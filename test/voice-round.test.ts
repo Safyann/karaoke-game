@@ -18,7 +18,7 @@ import {
 import { splitWordParts } from '../shared/game/word-parts.ts';
 import type { GameTheme } from '../server/models/game-themes.ts';
 
-function setup(questions = defaultTheme.questions) {
+function setup(questions: GameTheme['questions']) {
   let time = 1_000;
   const players = new Map<string, Player>([
     ['first', { number: 1, name: 'Лена', score: 0 }],
@@ -1234,9 +1234,15 @@ function assertResult(
 }
 
 test('emoji answers score 2 before the public hint and 1 from the hint deadline', () => {
-  const game = gamePresets.find(({ id }) => id === 'new-year-emoji');
-  assert.ok(game);
-  const { round, players, tick } = setup(game.questions);
+  const { round, players, tick } = setup([
+    {
+      kind: 'emoji-song',
+      line: '5️⃣⏱️',
+      hint: 'Название обозначает короткий промежуток времени.',
+      answer: 'Пять минут',
+      alternatives: ['5 минут'],
+    },
+  ]);
   assert.equal(round.advance('waiting', 0), true);
   const start = round.view();
   assert.ok(start.phase === 'answering');
@@ -1257,23 +1263,26 @@ test('emoji answers score 2 before the public hint and 1 from the hint deadline'
 });
 
 test('song paraphrases can be copied and reveal their hint and scores at the correct times', async () => {
-  const game = gamePresets.find(({ id }) => id === 'new-year-paraphrases');
-  assert.ok(game);
-  const draft = await validateGame({ ...game });
-  const question = draft.questions[0];
-  assert.ok(question.hint);
+  const draft = await validateGame({ ...defaultTheme });
+  const question = draft.questions.find(
+    ({ kind }) => kind === 'song-paraphrase',
+  );
+  assert.ok(question?.hint);
   for (const invalid of [
     { line: '' },
     { hint: '' },
     { hint: 'а'.repeat(161) },
   ]) {
     await assert.rejects(
-      validateGame({ ...game, questions: [{ ...question, ...invalid }] }),
+      validateGame({
+        ...defaultTheme,
+        questions: [{ ...question, ...invalid }],
+      }),
       /нужен пересказ/,
     );
   }
 
-  const { round, players, tick } = setup(draft.questions);
+  const { round, players, tick } = setup([question]);
   assert.equal(round.advance('waiting', 0), true);
   tick(14_999);
   for (const view of [round.view(), round.view('first')]) {
@@ -1284,14 +1293,14 @@ test('song paraphrases can be copied and reveal their hint and scores at the cor
     assert.equal(view.hint, undefined);
     assert.equal('answer' in view, false);
   }
-  assert.equal(round.submit('first', 1, '5 минут'), true);
+  assert.equal(round.submit('first', 1, question.answer), true);
   tick(1);
   for (const view of [round.view(), round.view('second')]) {
     assert.equal(view.phase, 'answering');
     assert.equal(view.hint, question.hint);
     assert.equal('answer' in view, false);
   }
-  assert.equal(round.submit('second', 1, 'Пять минут!'), true);
+  assert.equal(round.submit('second', 1, `${question.answer}!`), true);
   const result = round.view();
   assert.equal(result.phase, 'revealed');
   assert.equal(result.answer, question.answer);
@@ -1522,8 +1531,14 @@ test('word search gives one point per distinct title and keeps partial scores at
   assert.equal(players.get('second')?.score, 1);
 });
 
+const missingWordQuestions: GameTheme['questions'] = [
+  { kind: 'missing-word', line: 'Прошло пять ___.', answer: 'минут' },
+  { kind: 'missing-word', line: 'В комнате стоит ___.', answer: 'ёлка' },
+  { kind: 'missing-word', line: 'Колокольчик ___.', answer: 'звенит' },
+];
+
 test('all submissions close the question and award each point once', () => {
-  const { round, players } = setup();
+  const { round, players } = setup(missingWordQuestions);
   assert.equal(round.advance('waiting', 0), true);
   assert.equal(round.submit('first', 1, ' МИНУТ. '), true);
   assert.equal('answer' in round.view('first'), false);
@@ -1551,7 +1566,7 @@ test('all submissions close the question and award each point once', () => {
 });
 
 test('deadline rejects late answers and late joiners wait for the next question', () => {
-  const { round, players, tick } = setup();
+  const { round, players, tick } = setup(missingWordQuestions);
   assert.equal(round.advance('waiting', 0), true);
   players.set('third', { number: 3, name: 'Ника', score: 0 });
   const lateJoin = round.view('third');
